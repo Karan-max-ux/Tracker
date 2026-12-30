@@ -2,11 +2,13 @@ import { Sparkles } from "lucide-react";
 
 interface AssistantEmptyStateProps {
   prompts: string[];
+  includeContext: boolean;
   onSelectPrompt: (prompt: string) => void;
 }
 
 export function AssistantEmptyState({
   prompts,
+  includeContext,
   onSelectPrompt,
 }: AssistantEmptyStateProps) {
   return (
@@ -22,7 +24,9 @@ export function AssistantEmptyState({
           Your personal learning assistant
         </h2>
         <p className="text-body-md text-text-secondary">
-          Ask questions, plan your learning, and get guidance to stay on track.
+          {includeContext
+            ? "Workspace context is ON — ask about your courses, tasks, deadlines, schedule, or progress."
+            : "Enable workspace context below (paperclip icon) so I can answer using your live CourseTrack data."}
         </p>
       </div>
 

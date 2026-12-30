@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import { AssistantView } from "@/components/assistant/assistant-view";
-import {
-  MOCK_CONVERSATIONS,
-  SUGGESTED_PROMPTS,
-} from "@/data/mock/assistant";
+import { AssistantProvider } from "@/hooks/use-assistant";
 
 export const metadata: Metadata = {
   title: "AI Assistant",
@@ -11,9 +8,8 @@ export const metadata: Metadata = {
 
 export default function AssistantPage() {
   return (
-    <AssistantView
-      conversations={MOCK_CONVERSATIONS}
-      suggestedPrompts={SUGGESTED_PROMPTS}
-    />
+    <AssistantProvider>
+      <AssistantView />
+    </AssistantProvider>
   );
 }
