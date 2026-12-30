@@ -11,6 +11,7 @@ import type {
 export interface LessonRecord {
   id: string;
   title: string;
+  chapter?: string; // Optional chapter grouping inside a module (backward-compatible)
   duration: number; // minutes (0 when durationKnown is false)
   durationKnown?: boolean; // undefined or true means duration is known; false preserves unknown duration
   externalId?: string; // e.g. YouTube video ID
@@ -55,6 +56,7 @@ export interface CourseRecord {
 
 export interface CreateLessonInput {
   title: string;
+  chapter?: string;
   duration: number; // minutes (ignored/0 when durationKnown is false)
   durationKnown?: boolean;
   externalId?: string;

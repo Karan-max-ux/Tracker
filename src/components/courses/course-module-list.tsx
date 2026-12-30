@@ -175,75 +175,95 @@ export function CourseModuleList({
                     No lessons in this module yet.
                   </div>
                 ) : (
-                  mod.lessons.map((lesson) => (
-                    <div
-                      key={lesson.id}
-                      className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-surface-subtle transition-colors duration-[120ms]"
-                    >
-                      <label className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
-                        <Checkbox
-                          checked={lesson.completed}
-                          onCheckedChange={() =>
-                            onToggleLesson(mod.id, lesson.id)
-                          }
-                          aria-label={`Mark ${lesson.title} as ${
-                            lesson.completed ? "incomplete" : "complete"
-                          }`}
-                        />
-                        <div className="flex flex-col min-w-0">
-                          <span
-                            className={cn(
-                              "text-body-md truncate transition-colors duration-[120ms]",
-                              lesson.completed
-                                ? "text-text-secondary line-through"
-                                : "text-on-surface",
-                            )}
-                          >
-                            {lesson.title}
-                          </span>
-                          <span className="text-body-sm text-text-secondary truncate">
-                            {lesson.type} ·{" "}
-                            {lesson.statusLabel ??
-                              (lesson.completed ? "Completed" : "Not started")}
-                          </span>
-                        </div>
-                      </label>
+                  mod.lessons.map((lesson, lessonIndex) => {
+                    const currentChapter = lesson.chapter?.trim() || undefined;
+                    const previousChapter =
+                      lessonIndex > 0
+                        ? mod.lessons[lessonIndex - 1].chapter?.trim() ||
+                          undefined
+                        : undefined;
+                    const showChapterHeader =
+                      Boolean(currentChapter) &&
+                      currentChapter !== previousChapter;
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {lesson.sourceUrl && (
-                          <a
-                            href={lesson.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Open ${lesson.title} video`}
-                            title="Open video"
-                            className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          >
-                            <ExternalLink
-                              className="w-3.5 h-3.5 stroke-[1.75]"
-                              aria-hidden="true"
-                            />
-                          </a>
+                    return (
+                      <div key={lesson.id}>
+                        {showChapterHeader && (
+                          <div className="px-5 py-2 bg-surface-subtle/60 border-b border-border flex items-center justify-between gap-2">
+                            <span className="text-label-sm font-medium text-secondary truncate">
+                              {currentChapter}
+                            </span>
+                          </div>
                         )}
-                        <span className="text-label-sm text-text-secondary tabular-nums">
-                          {lesson.durationKnown === false
-                            ? "Duration unknown"
-                            : formatDurationLabel(lesson.duration)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteLesson(mod.id, lesson.id)}
-                          aria-label={`Delete ${lesson.title}`}
-                          className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-                        >
-                          <Trash2
-                            className="w-3.5 h-3.5 stroke-[1.75]"
-                            aria-hidden="true"
-                          />
-                        </button>
+                        <div className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-surface-subtle transition-colors duration-[120ms]">
+                          <label className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+                            <Checkbox
+                              checked={lesson.completed}
+                              onCheckedChange={() =>
+                                onToggleLesson(mod.id, lesson.id)
+                              }
+                              aria-label={`Mark ${lesson.title} as ${
+                                lesson.completed ? "incomplete" : "complete"
+                              }`}
+                            />
+                            <div className="flex flex-col min-w-0">
+                              <span
+                                className={cn(
+                                  "text-body-md truncate transition-colors duration-[120ms]",
+                                  lesson.completed
+                                    ? "text-text-secondary line-through"
+                                    : "text-on-surface",
+                                )}
+                              >
+                                {lesson.title}
+                              </span>
+                              <span className="text-body-sm text-text-secondary truncate">
+                                {lesson.type} ·{" "}
+                                {lesson.statusLabel ??
+                                  (lesson.completed
+                                    ? "Completed"
+                                    : "Not started")}
+                              </span>
+                            </div>
+                          </label>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {lesson.sourceUrl && (
+                              <a
+                                href={lesson.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Open ${lesson.title} video`}
+                                title="Open video"
+                                className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              >
+                                <ExternalLink
+                                  className="w-3.5 h-3.5 stroke-[1.75]"
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            )}
+                            <span className="text-label-sm text-text-secondary tabular-nums">
+                              {lesson.durationKnown === false
+                                ? "Duration unknown"
+                                : formatDurationLabel(lesson.duration)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteLesson(mod.id, lesson.id)}
+                              aria-label={`Delete ${lesson.title}`}
+                              className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                            >
+                              <Trash2
+                                className="w-3.5 h-3.5 stroke-[1.75]"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
 
                 {/* Add Lesson Inline Form */}

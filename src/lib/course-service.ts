@@ -421,6 +421,9 @@ export function createCourseRecord(
           if (isUnknownDuration) {
             record.durationKnown = false;
           }
+          if (lesson.chapter?.trim()) {
+            record.chapter = lesson.chapter.trim();
+          }
           if (lesson.externalId?.trim()) {
             record.externalId = lesson.externalId.trim();
           }
@@ -578,6 +581,9 @@ export function addLessonToModule(
   };
   if (isUnknownDuration) {
     newLesson.durationKnown = false;
+  }
+  if (input.chapter?.trim()) {
+    newLesson.chapter = input.chapter.trim();
   }
   if (input.externalId?.trim()) {
     newLesson.externalId = input.externalId.trim();

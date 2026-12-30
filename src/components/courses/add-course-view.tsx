@@ -23,9 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
-  SAMPLE_SYLLABUS_TEXT,
   SUPPORTED_UPLOAD_FORMATS,
 } from "@/data/mock/import-course";
 import { useCourses } from "@/hooks/use-courses";
@@ -43,6 +41,7 @@ import type {
   UrlDetectionResult,
 } from "@/types/integration";
 import { ManualCourseForm } from "./manual-course-form";
+import { SyllabusImportView } from "./syllabus-import-view";
 import { YouTubePlaylistPreview } from "./youtube-playlist-preview";
 
 type CreationMode = "url" | "upload" | "syllabus" | "manual";
@@ -125,8 +124,12 @@ export function AddCourseView({
   );
   const [manualCheckResult, setManualCheckResult] =
     useState<UrlDetectionResult | null>(null);
-  const [syllabusText, setSyllabusText] = useState(SAMPLE_SYLLABUS_TEXT);
   const [handoff, setHandoff] = useState<ManualHandoff | null>(
+    initialPlatform
+      ? { version: 1, courseUrl: "", platform: initialPlatform }
+      : null,
+  );
+  const [syllabusHandoff, setSyllabusHandoff] = useState<ManualHandoff | null>(
     initialPlatform
       ? { version: 1, courseUrl: "", platform: initialPlatform }
       : null,
@@ -220,6 +223,27 @@ export function AddCourseView({
       suggestedTitle: checked.suggestedTitle,
     }));
     setMode("manual");
+  }
+
+  function handleContinueToSyllabus() {
+    const checked = detection ?? detectCoursePlatformUrl(urlValue);
+    setManualCheckResult(checked);
+    if (!checked.valid) return;
+
+    const existingDuplicate = findDuplicateCourse(checked, courses);
+    if (existingDuplicate) return;
+
+    resetImportState();
+    setSyllabusHandoff((prev) => ({
+      version: (prev?.version ?? 0) + 1,
+      courseUrl:
+        checked.provider === "apna-college"
+          ? checked.rawUrl
+          : checked.canonicalUrl,
+      platform: checked.coursePlatform,
+      suggestedTitle: checked.suggestedTitle,
+    }));
+    setMode("syllabus");
   }
 
   async function handleImportPlaylist() {
@@ -721,15 +745,24 @@ export function AddCourseView({
                       Preserves any fields already typed in Manual Entry.
                     </span>
                     <div className="flex items-center gap-2">
-                      {isYouTubePlaylist && (
+                      {(isYouTubePlaylist ||
+                        detection.provider === "apna-college") && (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
                           disabled={Boolean(duplicateMatch)}
-                          onClick={handleContinueToManual}
+                          onClick={
+                            isYouTubePlaylist
+                              ? handleContinueToManual
+                              : handleContinueToSyllabus
+                          }
                         >
-                          <span>Manual Entry</span>
+                          <span>
+                            {isYouTubePlaylist
+                              ? "Manual Entry"
+                              : "Paste Syllabus"}
+                          </span>
                         </Button>
                       )}
                       {isYouTubePlaylist ? (
@@ -829,41 +862,10 @@ export function AddCourseView({
         </section>
       )}
 
-      {/* Mode 3: Paste Syllabus (Planned future service) */}
-      {mode === "syllabus" && (
-        <section className="flex flex-col gap-6">
-          <div className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
-            <div className="flex flex-col gap-1">
-              <h3 className="font-title text-title-md text-on-surface">
-                Paste Syllabus or Course Outline
-              </h3>
-              <p className="text-body-sm text-text-secondary">
-                Automated syllabus extraction is planned for a future backend
-                phase.
-              </p>
-            </div>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-label-md text-on-surface">
-                Course syllabus / outline
-              </span>
-              <Textarea
-                rows={7}
-                value={syllabusText}
-                onChange={(event) => setSyllabusText(event.target.value)}
-                placeholder="Paste modules and lessons here..."
-                className="font-mono text-mono-sm leading-relaxed"
-              />
-            </label>
-          </div>
-
-          <NotImplementedNotice
-            title="Automatic outline parsing is not implemented yet"
-            description="Use Manual Entry to add your course structure and save it to your workspace."
-            onSwitchToManual={() => setMode("manual")}
-          />
-        </section>
-      )}
+      {/* Mode 3: Paste Syllabus (Deterministic local parser — kept mounted to preserve edits) */}
+      <div className={mode === "syllabus" ? undefined : "hidden"}>
+        <SyllabusImportView handoff={syllabusHandoff} />
+      </div>
 
       {/* Mode 4: Manual Entry (Kept mounted so switching tabs preserves form state) */}
       <div className={mode === "manual" ? undefined : "hidden"}>
