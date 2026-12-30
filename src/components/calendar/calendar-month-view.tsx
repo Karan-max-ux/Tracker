@@ -1,12 +1,14 @@
-import { Plus } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getCommitmentSegmentsForDate } from "@/lib/availability-service";
 import {
   formatFullDateLabel,
   isSameLocalMonth,
   parseLocalDate,
 } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import type { CommitmentRecord } from "@/types/availability";
 import type { StudySessionRecord } from "@/types/study-session";
 
 interface CalendarMonthViewProps {
@@ -15,6 +17,7 @@ interface CalendarMonthViewProps {
   selectedDate: string;
   todayDate: string;
   sessions: StudySessionRecord[];
+  commitments: CommitmentRecord[];
   resolveCourseTitle: (courseId: string) => string | undefined;
   onSelectDate: (date: string) => void;
   onSelectSession: (session: StudySessionRecord) => void;
@@ -29,6 +32,7 @@ export function CalendarMonthView({
   selectedDate,
   todayDate,
   sessions,
+  commitments,
   resolveCourseTitle,
   onSelectDate,
   onSelectSession,
@@ -36,6 +40,10 @@ export function CalendarMonthView({
 }: CalendarMonthViewProps) {
   const selectedDaySessions = sessions.filter(
     (session) => session.date === selectedDate,
+  );
+  const selectedDayCommitmentSegments = getCommitmentSegmentsForDate(
+    commitments,
+    selectedDate,
   );
 
   return (
@@ -56,6 +64,10 @@ export function CalendarMonthView({
               const dayNumber = parseLocalDate(date).getDate();
               const daySessions = sessions.filter(
                 (session) => session.date === date,
+              );
+              const dayCommitmentSegments = getCommitmentSegmentsForDate(
+                commitments,
+                date,
               );
               const overflowCount = Math.max(0, daySessions.length - 2);
 
@@ -116,6 +128,11 @@ export function CalendarMonthView({
                     {overflowCount > 0 && (
                       <span className="text-[11px] text-text-secondary tabular-nums">
                         +{overflowCount} more
+                      </span>
+                    )}
+                    {dayCommitmentSegments.length > 0 && (
+                      <span className="text-[11px] text-text-muted tabular-nums">
+                        {dayCommitmentSegments.length} blocked
                       </span>
                     )}
                   </div>
@@ -200,6 +217,42 @@ export function CalendarMonthView({
           <p className="text-body-sm text-text-secondary">
             No study sessions scheduled for this day.
           </p>
+        )}
+
+        {selectedDayCommitmentSegments.length > 0 && (
+          <div className="flex flex-col gap-2 pt-2">
+            <span className="text-label-sm text-text-secondary">
+              Blocked Commitments (not counted as study time)
+            </span>
+            {selectedDayCommitmentSegments.map((seg) => (
+              <div
+                key={`${seg.commitment.id}-${seg.startTime}`}
+                data-commitment="true"
+                className="p-2.5 rounded border border-dashed border-border-strong bg-surface-muted/50 flex items-center justify-between gap-2 text-body-sm"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Lock
+                    className="w-3.5 h-3.5 text-text-secondary shrink-0 stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-mono-sm text-secondary tabular-nums shrink-0">
+                    {seg.startTime} – {seg.endTime}
+                  </span>
+                  <span className="text-label-sm text-secondary truncate">
+                    {seg.commitment.title}
+                    {seg.isOvernightStart
+                      ? " (continues next day)"
+                      : seg.isOvernightContinuation
+                        ? " (from previous day)"
+                        : ""}
+                  </span>
+                </div>
+                <Badge variant="subtle" className="shrink-0">
+                  {seg.commitment.category}
+                </Badge>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

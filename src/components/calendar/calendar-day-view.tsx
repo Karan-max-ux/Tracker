@@ -1,13 +1,15 @@
-import { Check, Edit2, Plus, Trash2 } from "lucide-react";
+import { Check, Edit2, Lock, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCompactDuration, getDurationMinutes } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import type { CommitmentDateSegment } from "@/types/availability";
 import type { StudySessionRecord } from "@/types/study-session";
 
 interface CalendarDayViewProps {
   title: string;
   sessions: StudySessionRecord[];
+  commitmentSegments: CommitmentDateSegment[];
   resolveCourseTitle: (courseId: string) => string | undefined;
   resolveTaskTitle: (taskId: string) => string | undefined;
   onSelectSession: (session: StudySessionRecord) => void;
@@ -20,6 +22,7 @@ interface CalendarDayViewProps {
 export function CalendarDayView({
   title,
   sessions,
+  commitmentSegments,
   resolveCourseTitle,
   resolveTaskTitle,
   onSelectSession,
@@ -186,6 +189,49 @@ export function CalendarDayView({
             <Plus className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
             <span>Add Session</span>
           </Button>
+        </div>
+      )}
+
+      {commitmentSegments.length > 0 && (
+        <div className="pt-3 border-t border-border flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label-sm text-text-secondary">
+              Blocked Commitments (not counted as study time)
+            </span>
+            <span className="text-label-sm text-text-secondary tabular-nums">
+              {commitmentSegments.length}
+            </span>
+          </div>
+          <div className="flex flex-col gap-2">
+            {commitmentSegments.map((seg) => (
+              <div
+                key={`${seg.commitment.id}-${seg.startTime}`}
+                data-commitment="true"
+                className="p-3 rounded border border-dashed border-border-strong bg-surface-muted/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Lock
+                    className="w-3.5 h-3.5 text-text-secondary shrink-0 stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-mono-sm text-secondary tabular-nums shrink-0">
+                    {seg.startTime} – {seg.endTime}
+                  </span>
+                  <span className="text-label-md text-secondary truncate">
+                    {seg.commitment.title}
+                    {seg.isOvernightStart
+                      ? " (continues next day)"
+                      : seg.isOvernightContinuation
+                        ? " (from previous day)"
+                        : ""}
+                  </span>
+                </div>
+                <Badge variant="subtle" className="self-start sm:self-center shrink-0">
+                  {seg.commitment.category}
+                </Badge>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

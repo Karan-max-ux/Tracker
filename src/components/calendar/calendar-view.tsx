@@ -1,17 +1,30 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertCircle, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useAvailability } from "@/hooks/use-availability";
 import { useCourses } from "@/hooks/use-courses";
 import { useStudySessions } from "@/hooks/use-study-sessions";
 import { useTasks } from "@/hooks/use-tasks";
+import {
+  findSessionCommitmentConflicts,
+  getCommitmentSegmentsForDate,
+} from "@/lib/availability-service";
 import {
   addLocalDays,
   addLocalMonths,
   formatFullDateLabel,
   formatMonthYearLabel,
+  formatShortDateBadge,
   formatWeekRangeLabel,
   getLocalDateString,
   getLocalMonthGridDates,
@@ -56,6 +69,7 @@ function computeDefaultEndTime(startTime: string): string {
 export function CalendarView() {
   const { courses, getCourse } = useCourses();
   const { tasks, getTask } = useTasks();
+  const { config: availabilityConfig } = useAvailability();
   const {
     sessions,
     todayDate,
@@ -108,6 +122,21 @@ export function CalendarView() {
   const weekSummary = useMemo(
     () => computeWeekSummary(sessions, weekDates),
     [sessions, weekDates],
+  );
+  const dayCommitmentSegments = useMemo(
+    () =>
+      activeDate
+        ? getCommitmentSegmentsForDate(
+            availabilityConfig.commitments,
+            activeDate,
+          )
+        : [],
+    [availabilityConfig.commitments, activeDate],
+  );
+  const sessionConflicts = useMemo(
+    () =>
+      findSessionCommitmentConflicts(sessions, availabilityConfig.commitments),
+    [sessions, availabilityConfig.commitments],
   );
 
   const validCourseIds = useMemo(
@@ -353,6 +382,36 @@ export function CalendarView() {
         </div>
       )}
 
+      {sessionConflicts.length > 0 && (
+        <div
+          role="alert"
+          className="p-3.5 rounded bg-surface-subtle border border-border-strong flex flex-col gap-1 text-body-sm text-on-surface"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle
+              className="w-4 h-4 shrink-0 stroke-[1.75]"
+              aria-hidden="true"
+            />
+            <span>
+              {sessionConflicts.length}{" "}
+              {sessionConflicts.length === 1
+                ? "study session overlaps"
+                : "study sessions overlap"}{" "}
+              an active commitment
+            </span>
+          </div>
+          <p className="text-text-secondary tabular-nums">
+            {sessionConflicts
+              .slice(0, 2)
+              .map(
+                (item) =>
+                  `"${item.session.title}" (${formatShortDateBadge(item.session.date)} ${item.session.startTime}–${item.session.endTime}) overlaps "${item.commitment.title}"`,
+              )
+              .join(" · ")}
+          </p>
+        </div>
+      )}
+
       {/* Main Calendar Grid + Summary Sidebar */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-9 bg-surface border border-border rounded-md overflow-hidden">
@@ -366,6 +425,7 @@ export function CalendarView() {
               selectedDate={activeDate}
               todayDate={todayDate}
               sessions={weekSessions}
+              commitments={availabilityConfig.commitments}
               resolveCourseTitle={(id) => getCourse(id)?.title}
               onSelectDate={(date) => setSelectedDateOverride(date)}
               onSelectSession={(session) => setSessionToViewId(session.id)}
@@ -375,6 +435,7 @@ export function CalendarView() {
             <CalendarDayView
               title={formatFullDateLabel(activeDate)}
               sessions={daySessions}
+              commitmentSegments={dayCommitmentSegments}
               resolveCourseTitle={(id) => getCourse(id)?.title}
               resolveTaskTitle={(id) => getTask(id)?.title}
               onSelectSession={(session) => setSessionToViewId(session.id)}
@@ -393,6 +454,7 @@ export function CalendarView() {
               selectedDate={activeDate}
               todayDate={todayDate}
               sessions={sessions}
+              commitments={availabilityConfig.commitments}
               resolveCourseTitle={(id) => getCourse(id)?.title}
               onSelectDate={(date) => setSelectedDateOverride(date)}
               onSelectSession={(session) => setSessionToViewId(session.id)}

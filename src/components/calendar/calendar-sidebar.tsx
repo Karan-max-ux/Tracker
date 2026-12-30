@@ -25,6 +25,12 @@ const LEGEND_ITEMS = [
     swatchClass: "bg-surface border border-dashed border-border-strong",
     textClass: "text-text-secondary",
   },
+  {
+    id: "commitment",
+    label: "Commitment (blocked)",
+    swatchClass: "bg-surface-muted/70 border border-dashed border-border-strong",
+    textClass: "text-text-secondary",
+  },
 ];
 
 export function CalendarSidebar({ summary }: CalendarSidebarProps) {

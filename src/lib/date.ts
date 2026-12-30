@@ -61,6 +61,30 @@ export function getDurationMinutes(startTime: string, endTime: string): number {
 }
 
 /**
+ * Computes duration in minutes allowing overnight intervals (endTime < startTime).
+ * Example: 23:00 to 07:00 => 480 minutes (8h). Returns 0 when startTime === endTime or invalid.
+ */
+export function getIntervalDurationMinutes(
+  startTime: string,
+  endTime: string,
+): number {
+  const start = timeToMinutes(startTime);
+  const end = timeToMinutes(endTime);
+  if (start < 0 || end < 0 || start === end) return 0;
+  if (end > start) return end - start;
+  return 1440 - start + end;
+}
+
+export function isOvernightTimeRange(
+  startTime: string,
+  endTime: string,
+): boolean {
+  const start = timeToMinutes(startTime);
+  const end = timeToMinutes(endTime);
+  return start >= 0 && end >= 0 && end < start;
+}
+
+/**
  * Adds local calendar days using local Date arithmetic (DST-safe).
  */
 export function addLocalDays(isoDate: string, days: number): string {
