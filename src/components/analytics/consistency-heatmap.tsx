@@ -1,9 +1,12 @@
 import { Card, CardTitle } from "@/components/ui/card";
+import { formatAnalyticsDuration } from "@/lib/analytics-service";
+import { formatShortDateBadge } from "@/lib/date";
 import { cn } from "@/lib/utils";
-import type { ConsistencyLevel } from "@/types";
+import type { ConsistencyDayPoint, ConsistencyLevel } from "@/types/analytics";
 
 interface ConsistencyHeatmapProps {
-  levels: ConsistencyLevel[];
+  days: ConsistencyDayPoint[];
+  isReady: boolean;
 }
 
 const LEVEL_CLASS_MAP: Record<ConsistencyLevel, string> = {
@@ -13,17 +16,23 @@ const LEVEL_CLASS_MAP: Record<ConsistencyLevel, string> = {
   3: "bg-primary",
 };
 
-export function ConsistencyHeatmap({ levels }: ConsistencyHeatmapProps) {
+const WEEKDAY_ROW_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function ConsistencyHeatmap({ days, isReady }: ConsistencyHeatmapProps) {
+  const hasAnyActivity = days.some(
+    (day) => !day.isFuture && day.completedMinutes > 0,
+  );
+
   return (
     <Card className="lg:col-span-7">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
           <CardTitle>Study Consistency</CardTitle>
           <span className="text-body-sm text-text-secondary">
-            Daily activity over the last 12 weeks
+            12 aligned calendar weeks (Mon–Sun) · completed scheduled duration
           </span>
         </div>
-        <div className="flex items-center gap-1.5 text-label-sm text-text-secondary">
+        <div className="flex flex-wrap items-center gap-1.5 text-label-sm text-text-secondary">
           <span>Less</span>
           <span
             aria-hidden="true"
@@ -42,21 +51,74 @@ export function ConsistencyHeatmap({ levels }: ConsistencyHeatmapProps) {
             className="w-3 h-3 rounded-sm bg-primary"
           />
           <span>More</span>
+          <span className="ml-2 inline-flex items-center gap-1">
+            <span
+              aria-hidden="true"
+              className="w-3 h-3 rounded-sm border border-dashed border-border bg-transparent"
+            />
+            <span>Future</span>
+          </span>
         </div>
       </div>
 
-      <div
-        role="img"
-        aria-label="12-week study consistency heatmap showing regular activity"
-        className="grid grid-cols-12 gap-1.5"
-      >
-        {levels.map((level, index) => (
-          <div
-            key={index}
-            className={cn("h-5 rounded-sm", LEVEL_CLASS_MAP[level])}
-          />
-        ))}
-      </div>
+      {!isReady ? (
+        <div className="h-[156px] flex items-center justify-center text-body-sm text-text-secondary">
+          Loading consistency grid...
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2 overflow-x-auto">
+          <div className="flex items-start gap-2 min-w-[340px]">
+            <div
+              aria-hidden="true"
+              className="grid grid-rows-7 gap-1.5 text-[11px] leading-none text-text-secondary shrink-0"
+            >
+              {WEEKDAY_ROW_LABELS.map((label) => (
+                <span key={label} className="h-4 flex items-center">
+                  {label}
+                </span>
+              ))}
+            </div>
+
+            <div
+              role="img"
+              aria-label="12-week aligned Monday to Sunday study consistency heatmap"
+              className="flex-1 grid grid-flow-col grid-rows-7 gap-1.5"
+            >
+              {days.map((day) => {
+                const dateLabel = formatShortDateBadge(day.date);
+                const tooltip = day.isFuture
+                  ? `${dateLabel} (${day.date}): Future date`
+                  : day.completedMinutes > 0
+                    ? `${dateLabel} (${day.date}): ${formatAnalyticsDuration(day.completedMinutes)} completed (${day.completedSessions} ${day.completedSessions === 1 ? "session" : "sessions"})`
+                    : `${dateLabel} (${day.date}): No completed sessions`;
+
+                return (
+                  <div
+                    key={day.date}
+                    data-date={day.date}
+                    data-future={day.isFuture ? "true" : "false"}
+                    data-level={day.level}
+                    title={tooltip}
+                    aria-label={tooltip}
+                    className={cn(
+                      "h-4 rounded-sm transition-colors duration-[120ms]",
+                      day.isFuture
+                        ? "border border-dashed border-border bg-transparent"
+                        : LEVEL_CLASS_MAP[day.level],
+                    )}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {!hasAnyActivity && (
+            <p className="text-body-sm text-text-secondary pt-1">
+              No completed sessions logged in the last 12 calendar weeks.
+            </p>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
