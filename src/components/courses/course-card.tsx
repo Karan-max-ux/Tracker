@@ -5,13 +5,20 @@ import {
   Cpu,
   GitBranch,
   Globe,
-  MoreVertical,
   Terminal,
+  Trash2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import {
+  formatTargetDate,
+  getCourseActionLabel,
+  getCourseBadgeText,
+  minutesToHours,
+} from "@/lib/course-service";
 import { cn } from "@/lib/utils";
-import type { Course, CourseIconName } from "@/types";
+import type { CourseIconName } from "@/types";
+import type { CourseRecord } from "@/types/course";
 
 const COURSE_ICON_MAP: Record<
   CourseIconName,
@@ -26,38 +33,49 @@ const COURSE_ICON_MAP: Record<
 };
 
 interface CourseCardProps {
-  course: Course;
+  course: CourseRecord;
+  onRequestDelete: (course: CourseRecord) => void;
 }
 
-export function CourseCard({ course }: CourseCardProps) {
+export function CourseCard({ course, onRequestDelete }: CourseCardProps) {
   const Icon = COURSE_ICON_MAP[course.icon ?? "code-2"];
-  const badgeText = course.badgeLabel ?? course.status;
+  const badgeText = getCourseBadgeText(course);
   const isUrgent = badgeText === "Urgent";
   const isCompleted = course.status === "Completed";
   const isNotStarted = course.status === "Not Started";
+  const actionLabel = getCourseActionLabel(course);
+
+  const totalHours = minutesToHours(course.totalDuration);
+  const remainingHours = minutesToHours(
+    Math.max(0, course.totalDuration - course.completedDuration),
+  );
+  const datePrefix = isCompleted ? "Finished" : "Target";
+  const formattedDate = formatTargetDate(course.targetDate);
 
   return (
     <article className="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-4 hover:border-border-strong transition-colors duration-[120ms] ease-out">
       <div className="flex flex-col gap-3">
         {/* Subtle thumbnail header */}
         <div className="h-24 rounded bg-surface-subtle border border-border flex items-center justify-between px-4">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded bg-surface border border-border flex items-center justify-center shrink-0">
               <Icon
                 className="w-4 h-4 text-on-surface stroke-[1.75]"
                 aria-hidden="true"
               />
             </div>
-            <span className="text-label-sm text-secondary">
+            <span className="text-label-sm text-secondary truncate">
               {course.platform}
             </span>
           </div>
           <button
             type="button"
-            aria-label={`Options for ${course.title}`}
-            className="p-1.5 rounded text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+            onClick={() => onRequestDelete(course)}
+            aria-label={`Delete ${course.title}`}
+            title={`Delete ${course.title}`}
+            className="p-1.5 rounded text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
           >
-            <MoreVertical className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
+            <Trash2 className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
           </button>
         </div>
 
@@ -87,7 +105,7 @@ export function CourseCard({ course }: CourseCardProps) {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between text-label-sm">
             <span className="text-text-secondary tabular-nums">
-              {course.remainingHours}h left of {course.totalHours}h
+              {remainingHours}h left of {totalHours}h
             </span>
             <span className="text-on-surface tabular-nums font-medium">
               {course.progress}%
@@ -101,13 +119,13 @@ export function CourseCard({ course }: CourseCardProps) {
 
         <div className="flex items-center justify-between text-label-sm text-text-secondary">
           <span className="tabular-nums">
-            {course.datePrefix ?? "Target"}: {course.targetDateLabel}
+            {datePrefix}: {formattedDate}
           </span>
           <Link
             href={`/courses/${course.id}`}
             className="text-on-surface hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
           >
-            {course.actionLabel ?? "Open"}
+            {actionLabel}
           </Link>
         </div>
       </div>

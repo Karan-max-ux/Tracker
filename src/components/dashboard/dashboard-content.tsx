@@ -1,20 +1,20 @@
+"use client";
+
+import { useMemo } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
-import {
-  AI_RECOMMENDATION,
-  DASHBOARD_STATS,
-  UPCOMING_DEADLINES,
-} from "@/data/mock/dashboard";
-import { ACTIVE_COURSES } from "@/data/mock/courses";
+import { AI_RECOMMENDATION, UPCOMING_DEADLINES } from "@/data/mock/dashboard";
 import {
   WEEKLY_RANGE_LABEL,
   WEEKLY_SCHEDULE_DAYS,
   WEEKLY_SESSIONS,
 } from "@/data/mock/schedule";
 import { TODAY_ISO_DATE, TODAY_TASKS } from "@/data/mock/tasks";
+import { useCourses } from "@/hooks/use-courses";
 import { formatShortDateBadge } from "@/lib/date";
+import type { DashboardStat } from "@/types";
 import { AiRecommendationCard } from "./ai-recommendation-card";
 import { CourseProgressCard } from "./course-progress-card";
 import { StatCard } from "./stat-card";
@@ -23,7 +23,64 @@ import { UpcomingDeadlinesCard } from "./upcoming-deadlines-card";
 import { WeeklyScheduleCard } from "./weekly-schedule-card";
 
 export function DashboardContent() {
+  const { courses, summary } = useCourses();
   const dateBadge = formatShortDateBadge(TODAY_ISO_DATE);
+
+  const stats: DashboardStat[] = useMemo(
+    () => [
+      {
+        id: "active-courses",
+        label: "Active Courses",
+        value: String(summary.activeCourses),
+        description: "Currently learning",
+        icon: "book-open",
+      },
+      {
+        id: "overall-progress",
+        label: "Overall Progress",
+        value: `${summary.overallProgress}%`,
+        description: "Across all courses",
+        icon: "trending-up",
+      },
+      {
+        id: "remaining-workload",
+        label: "Remaining Workload",
+        value: `${summary.activeRemainingHours}h`,
+        description: "Estimated study time",
+        icon: "clock",
+      },
+      {
+        id: "todays-target",
+        label: "Today's Target",
+        value: "3h 00m",
+        description: "Planned study duration",
+        icon: "calendar",
+      },
+    ],
+    [summary],
+  );
+
+  const displayedCourses = useMemo(() => {
+    const active = courses.filter((course) => course.status === "In Progress");
+    if (active.length >= 4) return active.slice(0, 4);
+    const others = courses.filter((course) => course.status !== "In Progress");
+    return [...active, ...others].slice(0, 4);
+  }, [courses]);
+
+  const liveDeadlines = useMemo(
+    () =>
+      UPCOMING_DEADLINES.filter((deadline) =>
+        courses.some((course) => course.id === deadline.courseId),
+      ).map((deadline) => {
+        const matched = courses.find(
+          (course) => course.id === deadline.courseId,
+        );
+        return matched
+          ? { ...deadline, progress: matched.progress }
+          : deadline;
+      }),
+    [courses],
+  );
 
   return (
     <>
@@ -44,7 +101,7 @@ export function DashboardContent() {
         aria-label="Learning overview metrics"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        {DASHBOARD_STATS.map((stat) => (
+        {stats.map((stat) => (
           <StatCard key={stat.id} stat={stat} />
         ))}
       </section>
@@ -62,10 +119,10 @@ export function DashboardContent() {
 
       {/* Row 2: Course Progress & AI Recommendation + Upcoming Deadlines */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <CourseProgressCard courses={ACTIVE_COURSES} />
+        <CourseProgressCard courses={displayedCourses} />
         <div className="lg:col-span-5 flex flex-col gap-6">
           <AiRecommendationCard recommendation={AI_RECOMMENDATION} />
-          <UpcomingDeadlinesCard deadlines={UPCOMING_DEADLINES} />
+          <UpcomingDeadlinesCard deadlines={liveDeadlines} />
         </div>
       </section>
     </>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   FileText,
   FileUp,
+  Info,
   Link2,
   PenLine,
   Upload,
@@ -16,21 +17,10 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DEFAULT_IMPORT_URL,
-  IMPORT_STATE_CHIPS,
-  MOCK_IMPORT_PREVIEW,
-  MOCK_UPLOADED_FILE,
   SAMPLE_SYLLABUS_TEXT,
   SUPPORTED_UPLOAD_FORMATS,
-  type ImportPreviewState,
 } from "@/data/mock/import-course";
 import { cn } from "@/lib/utils";
-import { ImportPreviewCard } from "./import-preview-card";
-import {
-  FailedImportState,
-  InvalidUrlState,
-  LoadingImportState,
-  PartialImportState,
-} from "./import-state-cards";
 import { ManualCourseForm } from "./manual-course-form";
 
 type CreationMode = "url" | "upload" | "syllabus" | "manual";
@@ -46,19 +36,51 @@ const CREATION_TABS: Array<{
   { id: "manual", label: "Manual Entry", icon: PenLine },
 ];
 
+function NotImplementedNotice({
+  title,
+  description,
+  onSwitchToManual,
+}: {
+  title: string;
+  description: string;
+  onSwitchToManual: () => void;
+}) {
+  return (
+    <div className="bg-surface border border-border rounded-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex items-start gap-3">
+        <Info
+          className="w-4 h-4 text-on-surface mt-0.5 shrink-0 stroke-[1.75]"
+          aria-hidden="true"
+        />
+        <div className="flex flex-col gap-0.5">
+          <h4 className="text-label-lg text-on-surface">{title}</h4>
+          <p className="text-body-sm text-text-secondary">{description}</p>
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="default"
+        size="sm"
+        onClick={onSwitchToManual}
+        className="shrink-0 self-start sm:self-center"
+      >
+        Use Manual Entry
+      </Button>
+    </div>
+  );
+}
+
 export function AddCourseView() {
-  const [mode, setMode] = useState<CreationMode>("url");
+  const [mode, setMode] = useState<CreationMode>("manual");
   const [urlValue, setUrlValue] = useState(DEFAULT_IMPORT_URL);
   const [platform, setPlatform] = useState("YouTube");
-  const [previewState, setPreviewState] =
-    useState<ImportPreviewState>("success");
   const [syllabusText, setSyllabusText] = useState(SAMPLE_SYLLABUS_TEXT);
 
   return (
     <div className="max-w-[960px] w-full mx-auto flex flex-col gap-6">
       <PageHeader
         title="Add a New Course"
-        description="Import a course from a supported link, file, syllabus outline, or create one manually."
+        description="Create a course manually with modules and lessons. Automated import options are reserved for a later milestone."
       />
 
       {/* Mode Tabs */}
@@ -91,7 +113,7 @@ export function AddCourseView() {
         })}
       </div>
 
-      {/* Mode 1: Import from URL (Exact Stitch Layout) */}
+      {/* Mode 1: Import from URL (Planned future service) */}
       {mode === "url" && (
         <section className="flex flex-col gap-6">
           <div className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
@@ -100,9 +122,8 @@ export function AddCourseView() {
                 Import Course URL
               </h3>
               <p className="text-body-sm text-text-secondary">
-                Available modules, lessons, and video durations will be
-                extracted automatically where supported. Platforms without
-                extraction fall back to manual entry.
+                Automatic extraction from YouTube, Udemy, and Coursera requires
+                a backend service and is not enabled yet.
               </p>
             </div>
 
@@ -135,56 +156,22 @@ export function AddCourseView() {
               </label>
 
               <div className="md:col-span-2">
-                <Button
-                  type="button"
-                  onClick={() => setPreviewState("success")}
-                  className="w-full"
-                >
+                <Button type="button" disabled className="w-full">
                   Import Course
                 </Button>
               </div>
             </div>
-
-            {/* Interactive State Preview Switcher */}
-            <div className="pt-4 border-t border-border flex flex-wrap items-center gap-2">
-              <span className="text-label-sm text-text-secondary mr-1">
-                Preview import state:
-              </span>
-              {IMPORT_STATE_CHIPS.map((chip) => {
-                const active = previewState === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => setPreviewState(chip.id)}
-                    aria-pressed={active}
-                    className={cn(
-                      "px-2.5 py-1 rounded-sm text-label-sm transition-colors duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer",
-                      active
-                        ? "bg-primary text-on-primary"
-                        : "bg-surface-subtle border border-border text-secondary hover:text-on-surface",
-                    )}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
-          {previewState === "success" && (
-            <ImportPreviewCard data={MOCK_IMPORT_PREVIEW} />
-          )}
-          {previewState === "partial" && <PartialImportState />}
-          {previewState === "loading" && <LoadingImportState />}
-          {previewState === "invalid" && <InvalidUrlState />}
-          {previewState === "failed" && (
-            <FailedImportState onUseManualEntry={() => setMode("manual")} />
-          )}
+          <NotImplementedNotice
+            title="Automatic URL extraction is not implemented yet"
+            description="To add a course today with full progress tracking, switch to Manual Entry and paste your URL there."
+            onSwitchToManual={() => setMode("manual")}
+          />
         </section>
       )}
 
-      {/* Mode 2: Upload Course Materials (UI Only) */}
+      {/* Mode 2: Upload Course Materials (Planned future service) */}
       {mode === "upload" && (
         <section className="flex flex-col gap-6">
           <div className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
@@ -193,9 +180,8 @@ export function AddCourseView() {
                 Upload Course Material
               </h3>
               <p className="text-body-sm text-text-secondary">
-                Upload a syllabus, outline, or course export file to preview
-                structured modules and lessons. File parsing is not active in
-                Phase 2.
+                Document parsing for PDF, DOCX, CSV, XLSX, and TXT files is
+                planned for a future backend phase.
               </p>
             </div>
 
@@ -208,10 +194,10 @@ export function AddCourseView() {
               </div>
               <div className="flex flex-col gap-1">
                 <p className="text-label-lg text-on-surface">
-                  Drop your course file here, or browse
+                  File upload parsing coming soon
                 </p>
                 <p className="text-body-sm text-text-secondary">
-                  Maximum file size 25 MB · Visual mockup only
+                  Supported formats planned for backend integration:
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
@@ -221,44 +207,18 @@ export function AddCourseView() {
                   </Badge>
                 ))}
               </div>
-              <Button variant="outline" size="sm" className="mt-2">
-                Select File
-              </Button>
-            </div>
-
-            {/* Static mock file entry */}
-            <div className="p-3.5 rounded bg-surface-subtle border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center shrink-0">
-                  <FileText
-                    className="w-4 h-4 text-on-surface stroke-[1.75]"
-                    aria-hidden="true"
-                  />
-                </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="text-label-md text-on-surface truncate">
-                    {MOCK_UPLOADED_FILE.name}
-                  </span>
-                  <span className="text-body-sm text-text-secondary tabular-nums">
-                    {MOCK_UPLOADED_FILE.format} · {MOCK_UPLOADED_FILE.sizeLabel}{" "}
-                    · Sample preview file
-                  </span>
-                </div>
-              </div>
-              <Badge variant="subtle" className="self-start sm:self-center">
-                Mock attached
-              </Badge>
             </div>
           </div>
 
-          <ImportPreviewCard
-            data={MOCK_IMPORT_PREVIEW}
-            sourceLabel={`File: ${MOCK_UPLOADED_FILE.format}`}
+          <NotImplementedNotice
+            title="Document parsing is not implemented yet"
+            description="Use Manual Entry to create your course and add modules and lessons directly."
+            onSwitchToManual={() => setMode("manual")}
           />
         </section>
       )}
 
-      {/* Mode 3: Paste Syllabus / Course Outline (UI Only) */}
+      {/* Mode 3: Paste Syllabus (Planned future service) */}
       {mode === "syllabus" && (
         <section className="flex flex-col gap-6">
           <div className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
@@ -267,9 +227,7 @@ export function AddCourseView() {
                 Paste Syllabus or Course Outline
               </h3>
               <p className="text-body-sm text-text-secondary">
-                Paste module headings, lesson titles, and optional durations to
-                preview how CourseTrack structures your curriculum. Automatic
-                text extraction is not active in Phase 2.
+                AI syllabus extraction is planned for a future backend phase.
               </p>
             </div>
 
@@ -278,32 +236,24 @@ export function AddCourseView() {
                 Course syllabus / outline
               </span>
               <Textarea
-                rows={8}
+                rows={7}
                 value={syllabusText}
                 onChange={(event) => setSyllabusText(event.target.value)}
                 placeholder="Paste modules and lessons here..."
                 className="font-mono text-mono-sm leading-relaxed"
               />
             </label>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border">
-              <span className="text-label-sm text-text-secondary">
-                Showing static sample preview below.
-              </span>
-              <Button type="button" variant="default">
-                Preview Outline
-              </Button>
-            </div>
           </div>
 
-          <ImportPreviewCard
-            data={MOCK_IMPORT_PREVIEW}
-            sourceLabel="Pasted syllabus"
+          <NotImplementedNotice
+            title="Automatic outline parsing is not implemented yet"
+            description="Use Manual Entry to add your course structure and save it to your workspace."
+            onSwitchToManual={() => setMode("manual")}
           />
         </section>
       )}
 
-      {/* Mode 4: Manual Entry (Exact Stitch Form) */}
+      {/* Mode 4: Manual Entry (Fully Functional) */}
       {mode === "manual" && <ManualCourseForm />}
     </div>
   );

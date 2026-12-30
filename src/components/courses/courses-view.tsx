@@ -2,26 +2,55 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { BookX, Plus, Search } from "lucide-react";
+import { AlertCircle, BookX, Plus, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { useCourses } from "@/hooks/use-courses";
+import type { CourseRecord } from "@/types/course";
 import { CourseCard } from "./course-card";
-import type { Course, CourseSummaryStat } from "@/types";
-
-interface CoursesViewProps {
-  courses: Course[];
-  summaryStats: CourseSummaryStat[];
-}
 
 type SortOption = "recent" | "progress" | "deadline";
 
-export function CoursesView({ courses, summaryStats }: CoursesViewProps) {
+export function CoursesView() {
+  const { courses, summary, storageError, clearStorageError, deleteCourse } =
+    useCourses();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [platformFilter, setPlatformFilter] = useState("all");
   const [sortBy, setSortBy] = useState<SortOption>("recent");
+  const [courseToDelete, setCourseToDelete] = useState<CourseRecord | null>(
+    null,
+  );
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  const summaryStats = useMemo(
+    () => [
+      {
+        id: "total-courses",
+        label: "Total Courses",
+        value: String(summary.totalCourses),
+      },
+      {
+        id: "active-courses",
+        label: "Active Courses",
+        value: String(summary.activeCourses),
+      },
+      {
+        id: "completed-courses",
+        label: "Completed",
+        value: String(summary.completedCourses),
+      },
+      {
+        id: "total-remaining",
+        label: "Total Remaining",
+        value: `${summary.totalRemainingHours}h`,
+      },
+    ],
+    [summary],
+  );
 
   const filteredCourses = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -48,7 +77,7 @@ export function CoursesView({ courses, summaryStats }: CoursesViewProps) {
         a.targetDate.localeCompare(b.targetDate),
       );
     }
-    return filtered;
+    return [...filtered].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [courses, search, statusFilter, platformFilter, sortBy]);
 
   function resetFilters() {
@@ -56,6 +85,14 @@ export function CoursesView({ courses, summaryStats }: CoursesViewProps) {
     setStatusFilter("all");
     setPlatformFilter("all");
     setSortBy("recent");
+  }
+
+  function handleConfirmDelete() {
+    if (!courseToDelete) return;
+    const deletedTitle = courseToDelete.title;
+    deleteCourse(courseToDelete.id);
+    setCourseToDelete(null);
+    setFeedbackMessage(`Deleted "${deletedTitle}".`);
   }
 
   return (
@@ -70,6 +107,46 @@ export function CoursesView({ courses, summaryStats }: CoursesViewProps) {
           </Link>
         }
       />
+
+      {storageError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded bg-surface border border-primary flex items-center justify-between gap-3 text-body-sm text-on-surface"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle
+              className="w-4 h-4 shrink-0 stroke-[1.75]"
+              aria-hidden="true"
+            />
+            <span>{storageError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearStorageError}
+            aria-label="Dismiss message"
+            className="p-1 rounded hover:bg-surface-subtle cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {feedbackMessage && (
+        <div
+          role="status"
+          className="p-3.5 rounded bg-surface border border-border flex items-center justify-between gap-3 text-body-sm text-on-surface"
+        >
+          <span>{feedbackMessage}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackMessage(null)}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-surface-subtle cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Summary Strip */}
       <section
@@ -160,7 +237,11 @@ export function CoursesView({ courses, summaryStats }: CoursesViewProps) {
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch"
         >
           {filteredCourses.map((course) => (
-            <CourseCard key={course.id} course={course} />
+            <CourseCard
+              key={course.id}
+              course={course}
+              onRequestDelete={setCourseToDelete}
+            />
           ))}
         </section>
       ) : (
@@ -172,17 +253,38 @@ export function CoursesView({ courses, summaryStats }: CoursesViewProps) {
             />
           </div>
           <h3 className="font-title text-title-md text-on-surface">
-            No matching courses
+            {courses.length === 0 ? "No courses yet" : "No matching courses"}
           </h3>
           <p className="text-body-md text-text-secondary max-w-md">
-            Try clearing your search or status filters, or add a new course to
-            your workspace.
+            {courses.length === 0
+              ? "Add your first course to start tracking modules, lessons, and study progress."
+              : "Try clearing your search or status filters, or add a new course to your workspace."}
           </p>
-          <Button variant="outline" onClick={resetFilters} className="mt-2">
-            Reset Filters
-          </Button>
+          {courses.length === 0 ? (
+            <Link href="/courses/new" className={buttonVariants()}>
+              <Plus className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
+              <span>Add Course</span>
+            </Link>
+          ) : (
+            <Button variant="outline" onClick={resetFilters} className="mt-2">
+              Reset Filters
+            </Button>
+          )}
         </section>
       )}
+
+      <ConfirmDialog
+        open={courseToDelete !== null}
+        title="Delete course?"
+        description={
+          courseToDelete
+            ? `This will permanently remove "${courseToDelete.title}" and all of its modules and lesson progress from your browser.`
+            : ""
+        }
+        confirmLabel="Delete Course"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setCourseToDelete(null)}
+      />
     </>
   );
 }

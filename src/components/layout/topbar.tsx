@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { Bell, Menu, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ROUTE_META } from "@/data/mock/navigation";
-import { getCourseById } from "@/data/mock/courses";
 import { MOCK_USER } from "@/data/mock/dashboard";
+import { useCourses } from "@/hooks/use-courses";
 
 interface TopbarProps {
   onOpenDrawer: () => void;
@@ -14,14 +14,17 @@ interface TopbarProps {
   onSearchChange: (value: string) => void;
 }
 
-function resolveRouteMeta(pathname: string) {
+function resolveRouteMeta(
+  pathname: string,
+  getCourse: (id: string) => { title: string } | undefined,
+) {
   if (ROUTE_META[pathname]) {
     return ROUTE_META[pathname];
   }
 
   if (pathname.startsWith("/courses/")) {
     const id = pathname.replace("/courses/", "").split("/")[0];
-    const course = getCourseById(id);
+    const course = getCourse(id);
     return {
       title: course ? course.title : "Course Details",
       breadcrumbs: [{ label: "My Courses", href: "/courses" }],
@@ -38,7 +41,8 @@ export function Topbar({
   onSearchChange,
 }: TopbarProps) {
   const pathname = usePathname();
-  const meta = resolveRouteMeta(pathname);
+  const { getCourse } = useCourses();
+  const meta = resolveRouteMeta(pathname, getCourse);
 
   return (
     <header className="h-16 bg-surface border-b border-border px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 shrink-0">

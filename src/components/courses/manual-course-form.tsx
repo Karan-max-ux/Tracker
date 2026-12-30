@@ -1,10 +1,196 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useCourses } from "@/hooks/use-courses";
+import { isValidCourseUrl } from "@/lib/course-service";
+import type { CoursePlatform, LessonType, PriorityLevel } from "@/types";
+
+interface DraftLesson {
+  id: string;
+  title: string;
+  duration: string;
+  type: LessonType;
+}
+
+interface DraftModule {
+  id: string;
+  title: string;
+  lessons: DraftLesson[];
+}
+
+interface FormErrors {
+  title?: string;
+  description?: string;
+  courseUrl?: string;
+  estimatedHours?: string;
+}
+
+let draftCounter = 0;
+function nextDraftId(prefix: string) {
+  draftCounter += 1;
+  return `${prefix}-${draftCounter}`;
+}
 
 export function ManualCourseForm() {
+  const router = useRouter();
+  const { createCourse } = useCourses();
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [platform, setPlatform] = useState<CoursePlatform>("YouTube");
+  const [category, setCategory] = useState("");
+  const [instructor, setInstructor] = useState("");
+  const [estimatedHours, setEstimatedHours] = useState("");
+  const [targetDate, setTargetDate] = useState("2027-02-15");
+  const [priority, setPriority] = useState<PriorityLevel>("Medium");
+  const [courseUrl, setCourseUrl] = useState("");
+  const [modules, setModules] = useState<DraftModule[]>([]);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function addModule() {
+    setModules((prev) => [
+      ...prev,
+      {
+        id: nextDraftId("draft-mod"),
+        title: `Module ${prev.length + 1}`,
+        lessons: [],
+      },
+    ]);
+  }
+
+  function removeModule(moduleId: string) {
+    setModules((prev) => prev.filter((mod) => mod.id !== moduleId));
+  }
+
+  function updateModuleTitle(moduleId: string, value: string) {
+    setModules((prev) =>
+      prev.map((mod) => (mod.id === moduleId ? { ...mod, title: value } : mod)),
+    );
+  }
+
+  function addLesson(moduleId: string) {
+    setModules((prev) =>
+      prev.map((mod) =>
+        mod.id === moduleId
+          ? {
+              ...mod,
+              lessons: [
+                ...mod.lessons,
+                {
+                  id: nextDraftId("draft-les"),
+                  title: "",
+                  duration: "30",
+                  type: "Video",
+                },
+              ],
+            }
+          : mod,
+      ),
+    );
+  }
+
+  function removeLesson(moduleId: string, lessonId: string) {
+    setModules((prev) =>
+      prev.map((mod) =>
+        mod.id === moduleId
+          ? {
+              ...mod,
+              lessons: mod.lessons.filter((lesson) => lesson.id !== lessonId),
+            }
+          : mod,
+      ),
+    );
+  }
+
+  function updateLesson(
+    moduleId: string,
+    lessonId: string,
+    patch: Partial<DraftLesson>,
+  ) {
+    setModules((prev) =>
+      prev.map((mod) =>
+        mod.id === moduleId
+          ? {
+              ...mod,
+              lessons: mod.lessons.map((lesson) =>
+                lesson.id === lessonId ? { ...lesson, ...patch } : lesson,
+              ),
+            }
+          : mod,
+      ),
+    );
+  }
+
+  function validate(): boolean {
+    const nextErrors: FormErrors = {};
+
+    if (!title.trim()) {
+      nextErrors.title = "Course name is required.";
+    }
+    if (!description.trim()) {
+      nextErrors.description = "Description is required.";
+    }
+    if (courseUrl.trim() && !isValidCourseUrl(courseUrl)) {
+      nextErrors.courseUrl = "Enter a valid http:// or https:// URL.";
+    }
+    if (estimatedHours.trim()) {
+      const parsedHours = Number(estimatedHours);
+      if (Number.isNaN(parsedHours) || parsedHours < 0) {
+        nextErrors.estimatedHours = "Duration must be 0 or greater.";
+      }
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitMessage(null);
+
+    if (!validate()) return;
+
+    setIsSubmitting(true);
+
+    const parsedHours = estimatedHours.trim() ? Number(estimatedHours) : 0;
+
+    const created = createCourse({
+      title,
+      description,
+      platform,
+      category,
+      instructor,
+      courseUrl,
+      estimatedHours: parsedHours,
+      targetDate,
+      priority,
+      modules: modules
+        .filter((mod) => mod.title.trim() !== "")
+        .map((mod) => ({
+          title: mod.title.trim(),
+          lessons: mod.lessons
+            .filter((lesson) => lesson.title.trim() !== "")
+            .map((lesson) => ({
+              title: lesson.title.trim(),
+              duration: Math.max(1, Number(lesson.duration) || 30),
+              type: lesson.type,
+            })),
+        })),
+    });
+
+    setSubmitMessage(`Course "${created.title}" created. Redirecting...`);
+    router.push(`/courses/${created.id}`);
+  }
+
   return (
     <section className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
       <div className="flex flex-col gap-1">
@@ -12,35 +198,83 @@ export function ManualCourseForm() {
           Create Course Manually
         </h3>
         <p className="text-body-sm text-text-secondary">
-          Enter your course details and estimated duration so CourseTrack can
-          schedule your daily sessions.
+          Enter your course details and optional curriculum structure. Saved
+          locally in your browser.
         </p>
       </div>
 
+      {submitMessage && (
+        <div
+          role="status"
+          className="p-3.5 rounded bg-surface-subtle border border-border flex items-center gap-2 text-body-sm text-on-surface"
+        >
+          <CheckCircle2
+            className="w-4 h-4 shrink-0 stroke-[1.75]"
+            aria-hidden="true"
+          />
+          <span>{submitMessage}</span>
+        </div>
+      )}
+
       <form
+        noValidate
+        onSubmit={handleSubmit}
         className="grid grid-cols-1 md:grid-cols-2 gap-4"
-        onSubmit={(event) => event.preventDefault()}
       >
         <label className="md:col-span-2 flex flex-col gap-1.5">
-          <span className="text-label-md text-on-surface">Course name</span>
+          <span className="text-label-md text-on-surface">
+            Course name <span aria-hidden="true">*</span>
+          </span>
           <Input
             type="text"
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+            }}
             placeholder="e.g. Distributed Systems Engineering"
+            aria-invalid={Boolean(errors.title)}
             className="bg-surface py-2 text-body-md"
           />
+          {errors.title && (
+            <span className="inline-flex items-center gap-1 text-label-sm text-on-surface">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {errors.title}
+            </span>
+          )}
         </label>
 
         <label className="md:col-span-2 flex flex-col gap-1.5">
-          <span className="text-label-md text-on-surface">Description</span>
+          <span className="text-label-md text-on-surface">
+            Description <span aria-hidden="true">*</span>
+          </span>
           <Textarea
             rows={3}
+            value={description}
+            onChange={(event) => {
+              setDescription(event.target.value);
+              if (errors.description) {
+                setErrors((prev) => ({ ...prev, description: undefined }));
+              }
+            }}
             placeholder="Brief summary of what this course covers..."
+            aria-invalid={Boolean(errors.description)}
           />
+          {errors.description && (
+            <span className="inline-flex items-center gap-1 text-label-sm text-on-surface">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {errors.description}
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-label-md text-on-surface">Platform</span>
-          <Select defaultValue="YouTube" className="w-full">
+          <Select
+            value={platform}
+            onChange={(event) => setPlatform(event.target.value as CoursePlatform)}
+            className="w-full"
+          >
             <option value="YouTube">YouTube</option>
             <option value="Udemy">Udemy</option>
             <option value="Coursera">Coursera</option>
@@ -52,6 +286,8 @@ export function ManualCourseForm() {
           <span className="text-label-md text-on-surface">Category</span>
           <Input
             type="text"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
             placeholder="e.g. Computer Science"
             className="bg-surface py-2 text-body-md"
           />
@@ -61,7 +297,9 @@ export function ManualCourseForm() {
           <span className="text-label-md text-on-surface">Instructor</span>
           <Input
             type="text"
-            placeholder="Instructor name"
+            value={instructor}
+            onChange={(event) => setInstructor(event.target.value)}
+            placeholder="Instructor name (optional)"
             className="bg-surface py-2 text-body-md"
           />
         </label>
@@ -73,9 +311,24 @@ export function ManualCourseForm() {
           <Input
             type="number"
             min={0}
-            placeholder="24"
+            step="0.5"
+            value={estimatedHours}
+            onChange={(event) => {
+              setEstimatedHours(event.target.value);
+              if (errors.estimatedHours) {
+                setErrors((prev) => ({ ...prev, estimatedHours: undefined }));
+              }
+            }}
+            placeholder="24 (auto-calculated if lessons added)"
+            aria-invalid={Boolean(errors.estimatedHours)}
             className="bg-surface py-2 text-body-md tabular-nums"
           />
+          {errors.estimatedHours && (
+            <span className="inline-flex items-center gap-1 text-label-sm text-on-surface">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {errors.estimatedHours}
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-1.5">
@@ -84,14 +337,19 @@ export function ManualCourseForm() {
           </span>
           <Input
             type="date"
-            defaultValue="2027-02-15"
+            value={targetDate}
+            onChange={(event) => setTargetDate(event.target.value)}
             className="bg-surface py-2 text-body-md tabular-nums"
           />
         </label>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-label-md text-on-surface">Priority</span>
-          <Select defaultValue="Medium" className="w-full">
+          <Select
+            value={priority}
+            onChange={(event) => setPriority(event.target.value as PriorityLevel)}
+            className="w-full"
+          >
             <option value="Medium">Medium</option>
             <option value="High">High</option>
             <option value="Low">Low</option>
@@ -104,27 +362,175 @@ export function ManualCourseForm() {
           </span>
           <Input
             type="url"
+            value={courseUrl}
+            onChange={(event) => {
+              setCourseUrl(event.target.value);
+              if (errors.courseUrl) {
+                setErrors((prev) => ({ ...prev, courseUrl: undefined }));
+              }
+            }}
             placeholder="https://..."
+            aria-invalid={Boolean(errors.courseUrl)}
             className="bg-surface py-2 text-body-md"
           />
+          {errors.courseUrl && (
+            <span className="inline-flex items-center gap-1 text-label-sm text-on-surface">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {errors.courseUrl}
+            </span>
+          )}
         </label>
 
-        <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
-          <span className="text-label-sm text-text-secondary">
-            UI preview only — form submission and persistence are disabled in
-            Phase 2.
-          </span>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/courses"
-              className={buttonVariants({ variant: "outline" })}
+        {/* Optional Curriculum Builder */}
+        <div className="md:col-span-2 pt-4 border-t border-border flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col">
+              <span className="text-label-md text-on-surface">
+                Modules &amp; Lessons (optional)
+              </span>
+              <span className="text-body-sm text-text-secondary">
+                Add modules now or build your curriculum later on the Course
+                Details page.
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addModule}
             >
-              Cancel
-            </Link>
-            <Button type="button" variant="default">
-              Create Course
+              <Plus className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span>Add Module</span>
             </Button>
           </div>
+
+          {modules.length > 0 && (
+            <div className="flex flex-col gap-3">
+              {modules.map((mod, modIndex) => (
+                <div
+                  key={mod.id}
+                  className="border border-border rounded-md p-4 bg-surface-subtle/40 flex flex-col gap-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="text"
+                      value={mod.title}
+                      onChange={(event) =>
+                        updateModuleTitle(mod.id, event.target.value)
+                      }
+                      placeholder={`Module ${modIndex + 1} title`}
+                      aria-label={`Module ${modIndex + 1} title`}
+                      className="bg-surface py-1.5 text-body-md"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${mod.title}`}
+                      onClick={() => removeModule(mod.id)}
+                    >
+                      <Trash2
+                        className="w-4 h-4 stroke-[1.75]"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </div>
+
+                  {mod.lessons.length > 0 && (
+                    <div className="flex flex-col gap-2 pl-2 border-l border-border">
+                      {mod.lessons.map((lesson, lessonIndex) => (
+                        <div
+                          key={lesson.id}
+                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                        >
+                          <Input
+                            type="text"
+                            value={lesson.title}
+                            onChange={(event) =>
+                              updateLesson(mod.id, lesson.id, {
+                                title: event.target.value,
+                              })
+                            }
+                            placeholder={`Lesson ${lessonIndex + 1} title`}
+                            aria-label={`Lesson ${lessonIndex + 1} title`}
+                            className="sm:col-span-6 bg-surface py-1.5"
+                          />
+                          <Input
+                            type="number"
+                            min={1}
+                            value={lesson.duration}
+                            onChange={(event) =>
+                              updateLesson(mod.id, lesson.id, {
+                                duration: event.target.value,
+                              })
+                            }
+                            placeholder="min"
+                            aria-label={`Lesson ${lessonIndex + 1} duration in minutes`}
+                            className="sm:col-span-2 bg-surface py-1.5 tabular-nums"
+                          />
+                          <Select
+                            value={lesson.type}
+                            onChange={(event) =>
+                              updateLesson(mod.id, lesson.id, {
+                                type: event.target.value as LessonType,
+                              })
+                            }
+                            aria-label={`Lesson ${lessonIndex + 1} type`}
+                            className="sm:col-span-3 py-1.5 text-body-sm"
+                          >
+                            <option value="Video">Video</option>
+                            <option value="Exercise">Exercise</option>
+                            <option value="Project">Project</option>
+                            <option value="Reading">Reading</option>
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove lesson ${lessonIndex + 1}`}
+                            onClick={() => removeLesson(mod.id, lesson.id)}
+                            className="justify-self-start sm:justify-self-center"
+                          >
+                            <Trash2
+                              className="w-3.5 h-3.5 stroke-[1.75]"
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addLesson(mod.id)}
+                    >
+                      <Plus
+                        className="w-3.5 h-3.5 stroke-[1.75]"
+                        aria-hidden="true"
+                      />
+                      <span>Add Lesson</span>
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="md:col-span-2 flex items-center justify-end gap-3 pt-3 border-t border-border">
+          <Link
+            href="/courses"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Cancel
+          </Link>
+          <Button type="submit" variant="default" disabled={isSubmitting}>
+            {isSubmitting ? "Creating..." : "Create Course"}
+          </Button>
         </div>
       </form>
     </section>
