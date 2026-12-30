@@ -1,18 +1,32 @@
 import Link from "next/link";
-import { MoreHorizontal } from "lucide-react";
+import { Edit2, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatTaskDate, isTaskOverdue } from "@/lib/task-service";
 import { cn } from "@/lib/utils";
-import type { TaskListItem } from "@/types";
+import type { TaskRecord } from "@/types/task";
 
 interface TaskRowProps {
-  task: TaskListItem;
+  task: TaskRecord;
+  courseTitle?: string;
+  referenceDate?: string;
+  onToggleComplete: (taskId: string) => void;
+  onEdit: (task: TaskRecord) => void;
+  onDelete: (task: TaskRecord) => void;
 }
 
-export function TaskRow({ task }: TaskRowProps) {
-  const isOverdue = task.status === "Overdue";
-  const isCompleted = task.completed;
-  const isScheduled = task.status === "Scheduled";
+export function TaskRow({
+  task,
+  courseTitle,
+  referenceDate,
+  onToggleComplete,
+  onEdit,
+  onDelete,
+}: TaskRowProps) {
+  const isCompleted = task.status === "Completed";
+  const overdue =
+    referenceDate === "" ? false : isTaskOverdue(task, referenceDate);
+  const hasOrphanedCourse = Boolean(task.courseId) && !courseTitle;
 
   return (
     <div className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 items-center hover:bg-surface-subtle/50 transition-colors duration-[120ms]">
@@ -20,45 +34,59 @@ export function TaskRow({ task }: TaskRowProps) {
       <div className="md:col-span-5 flex items-start gap-3 min-w-0">
         <Checkbox
           checked={isCompleted}
-          readOnly
+          onCheckedChange={() => onToggleComplete(task.id)}
           className="mt-0.5"
-          aria-label={`${task.title} (${isCompleted ? "completed" : "incomplete"})`}
+          aria-label={`Mark ${task.title} as ${
+            isCompleted ? "pending" : "complete"
+          }`}
         />
         <div className="flex flex-col min-w-0">
           <span
             className={cn(
-              "text-body-md truncate",
-              isCompleted ? "text-text-secondary line-through" : "text-on-surface",
+              "text-body-md truncate transition-colors duration-[120ms]",
+              isCompleted
+                ? "text-text-secondary line-through"
+                : "text-on-surface",
             )}
           >
             {task.title}
           </span>
-          <Link
-            href={`/courses/${task.courseId}`}
-            className="text-body-sm text-text-secondary hover:text-on-surface hover:underline truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
-          >
-            {task.courseTitle}
-          </Link>
+          {courseTitle && task.courseId ? (
+            <Link
+              href={`/courses/${task.courseId}`}
+              className="text-body-sm text-text-secondary hover:text-on-surface hover:underline truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+            >
+              {courseTitle}
+            </Link>
+          ) : hasOrphanedCourse ? (
+            <span className="text-body-sm text-text-muted truncate">
+              Course removed
+            </span>
+          ) : (
+            <span className="text-body-sm text-text-muted truncate">
+              No course
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Scheduled date */}
+      {/* Scheduled due date */}
       <div
         className={cn(
           "md:col-span-2 text-body-sm tabular-nums pl-7 md:pl-0",
-          isOverdue
+          overdue
             ? "text-on-surface font-medium"
-            : isCompleted || task.status === "Upcoming"
+            : isCompleted
               ? "text-text-secondary"
               : "text-on-surface",
         )}
       >
-        {task.scheduledDateLabel}
+        {formatTaskDate(task.dueDate)}
       </div>
 
       {/* Duration */}
       <div className="md:col-span-1 text-body-sm text-text-secondary tabular-nums pl-7 md:pl-0">
-        {task.durationLabel}
+        {task.durationMinutes ? `${task.durationMinutes} min` : "—"}
       </div>
 
       {/* Priority badge */}
@@ -74,30 +102,48 @@ export function TaskRow({ task }: TaskRowProps) {
 
       {/* Status & actions */}
       <div className="md:col-span-2 flex items-center md:justify-end justify-between gap-2 pl-7 md:pl-0">
-        {isOverdue ? (
+        {overdue ? (
           <Badge
             variant="subtle"
             className="border-border-strong text-on-surface"
           >
             Overdue
           </Badge>
+        ) : task.status === "In Progress" ? (
+          <Badge variant="outline" className="text-on-surface">
+            In Progress
+          </Badge>
         ) : (
           <span
             className={cn(
               "text-label-sm",
-              isScheduled ? "text-on-surface" : "text-text-secondary",
+              isCompleted ? "text-text-secondary" : "text-on-surface",
             )}
           >
             {task.status}
           </span>
         )}
-        <button
-          type="button"
-          aria-label={`Actions for ${task.title}`}
-          className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface-subtle transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-        >
-          <MoreHorizontal className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
-        </button>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onEdit(task)}
+            aria-label={`Edit ${task.title}`}
+            title={`Edit ${task.title}`}
+            className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface-subtle transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          >
+            <Edit2 className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(task)}
+            aria-label={`Delete ${task.title}`}
+            title={`Delete ${task.title}`}
+            className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface-subtle transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );

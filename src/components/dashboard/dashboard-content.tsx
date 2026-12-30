@@ -11,9 +11,11 @@ import {
   WEEKLY_SCHEDULE_DAYS,
   WEEKLY_SESSIONS,
 } from "@/data/mock/schedule";
-import { TODAY_ISO_DATE, TODAY_TASKS } from "@/data/mock/tasks";
+import { TODAY_ISO_DATE } from "@/data/mock/tasks";
 import { useCourses } from "@/hooks/use-courses";
+import { useTasks } from "@/hooks/use-tasks";
 import { formatShortDateBadge } from "@/lib/date";
+import { isTaskToday } from "@/lib/task-service";
 import type { DashboardStat } from "@/types";
 import { AiRecommendationCard } from "./ai-recommendation-card";
 import { CourseProgressCard } from "./course-progress-card";
@@ -23,29 +25,35 @@ import { UpcomingDeadlinesCard } from "./upcoming-deadlines-card";
 import { WeeklyScheduleCard } from "./weekly-schedule-card";
 
 export function DashboardContent() {
-  const { courses, summary } = useCourses();
-  const dateBadge = formatShortDateBadge(TODAY_ISO_DATE);
+  const { courses, summary: courseSummary, getCourse } = useCourses();
+  const {
+    tasks,
+    summary: taskSummary,
+    todayDate,
+    toggleTaskCompletion,
+  } = useTasks();
+  const dateBadge = todayDate ? formatShortDateBadge(todayDate) : undefined;
 
   const stats: DashboardStat[] = useMemo(
     () => [
       {
         id: "active-courses",
         label: "Active Courses",
-        value: String(summary.activeCourses),
+        value: String(courseSummary.activeCourses),
         description: "Currently learning",
         icon: "book-open",
       },
       {
         id: "overall-progress",
         label: "Overall Progress",
-        value: `${summary.overallProgress}%`,
+        value: `${courseSummary.overallProgress}%`,
         description: "Across all courses",
         icon: "trending-up",
       },
       {
         id: "remaining-workload",
         label: "Remaining Workload",
-        value: `${summary.activeRemainingHours}h`,
+        value: `${courseSummary.activeRemainingHours}h`,
         description: "Estimated study time",
         icon: "clock",
       },
@@ -57,7 +65,15 @@ export function DashboardContent() {
         icon: "calendar",
       },
     ],
-    [summary],
+    [courseSummary],
+  );
+
+  const todaysTasks = useMemo(
+    () =>
+      todayDate
+        ? tasks.filter((task) => isTaskToday(task, todayDate))
+        : [],
+    [tasks, todayDate],
   );
 
   const displayedCourses = useMemo(() => {
@@ -76,7 +92,11 @@ export function DashboardContent() {
           (course) => course.id === deadline.courseId,
         );
         return matched
-          ? { ...deadline, progress: matched.progress }
+          ? {
+              ...deadline,
+              courseTitle: matched.title,
+              progress: matched.progress,
+            }
           : deadline;
       }),
     [courses],
@@ -108,7 +128,13 @@ export function DashboardContent() {
 
       {/* Row 1: Today's Tasks & Weekly Schedule */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <TodaysTasksCard initialTasks={TODAY_TASKS} />
+        <TodaysTasksCard
+          tasks={todaysTasks}
+          upcomingCount={taskSummary.upcomingCount}
+          pendingCount={taskSummary.pending + taskSummary.inProgress}
+          onToggleTask={toggleTaskCompletion}
+          resolveCourseTitle={(id) => getCourse(id)?.title}
+        />
         <WeeklyScheduleCard
           rangeLabel={WEEKLY_RANGE_LABEL}
           days={WEEKLY_SCHEDULE_DAYS}
