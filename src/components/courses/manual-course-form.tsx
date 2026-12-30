@@ -38,23 +38,55 @@ function nextDraftId(prefix: string) {
   return `${prefix}-${draftCounter}`;
 }
 
-export function ManualCourseForm() {
+export interface ManualCourseHandoff {
+  version: number;
+  courseUrl: string;
+  platform: CoursePlatform;
+}
+
+interface ManualCourseFormProps {
+  handoff?: ManualCourseHandoff | null;
+}
+
+export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
   const router = useRouter();
   const { createCourse } = useCourses();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [platform, setPlatform] = useState<CoursePlatform>("YouTube");
+  const [platform, setPlatform] = useState<CoursePlatform>(
+    handoff?.platform ?? "YouTube",
+  );
   const [category, setCategory] = useState("");
   const [instructor, setInstructor] = useState("");
   const [estimatedHours, setEstimatedHours] = useState("");
   const [targetDate, setTargetDate] = useState("2027-02-15");
   const [priority, setPriority] = useState<PriorityLevel>("Medium");
-  const [courseUrl, setCourseUrl] = useState("");
+  const [courseUrl, setCourseUrl] = useState(handoff?.courseUrl ?? "");
   const [modules, setModules] = useState<DraftModule[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+  const [appliedHandoffVersion, setAppliedHandoffVersion] = useState<number>(
+    handoff?.version ?? 0,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // React's recommended pattern for adjusting state on a new handoff prop version
+  // without cascading useEffect renders or resetting other form fields.
+  if (handoff && handoff.version !== appliedHandoffVersion) {
+    setAppliedHandoffVersion(handoff.version);
+    setPlatform(handoff.platform);
+    if (handoff.courseUrl) {
+      setCourseUrl(handoff.courseUrl);
+      if (errors.courseUrl) {
+        setErrors((prev) => ({ ...prev, courseUrl: undefined }));
+      }
+      setHandoffNotice(
+        `Prefilled ${handoff.platform} URL from URL detection. Complete the course details below.`,
+      );
+    }
+  }
 
   function addModule() {
     setModules((prev) => [
@@ -202,6 +234,19 @@ export function ManualCourseForm() {
           locally in your browser.
         </p>
       </div>
+
+      {handoffNotice && !submitMessage && (
+        <div
+          role="status"
+          className="p-3.5 rounded bg-surface-subtle border border-border flex items-center gap-2 text-body-sm text-on-surface"
+        >
+          <CheckCircle2
+            className="w-4 h-4 shrink-0 stroke-[1.75]"
+            aria-hidden="true"
+          />
+          <span>{handoffNotice}</span>
+        </div>
+      )}
 
       {submitMessage && (
         <div

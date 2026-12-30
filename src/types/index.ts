@@ -274,25 +274,6 @@ export interface NotificationSetting {
   defaultEnabled: boolean;
 }
 
-export type IntegrationStatus =
-  | "Connected"
-  | "Not connected"
-  | "Unsupported"
-  | "Manual import available";
-
-export interface PlatformIntegration {
-  id: string;
-  name: string;
-  subtitle: string;
-  description: string;
-  status: IntegrationStatus;
-  metaLabel: string;
-  actionLabel: string;
-  actionHref?: string;
-  actionVariant: "default" | "outline";
-  icon: "play-square" | "graduation-cap" | "book-marked" | "globe";
-}
-
 export interface StudyTask {
   id: string;
   title: string;

@@ -1,0 +1,353 @@
+import type {
+  IntegrationDefinition,
+  IntegrationProvider,
+  IntegrationStatus,
+} from "@/types/integration";
+
+/**
+ * Single source of truth for CourseTrack integration providers, honest
+ * default statuses, capabilities, limitations, and setup requirements.
+ */
+export const INTEGRATION_STATUS_LABELS: Record<IntegrationStatus, string> = {
+  available: "Available",
+  "not-configured": "Not configured",
+  "not-connected": "Not connected",
+  "manual-only": "Manual only",
+  "requires-backend": "Requires backend",
+  error: "Error",
+};
+
+export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
+  {
+    id: "youtube",
+    name: "YouTube",
+    subtitle: "Public video & playlist metadata import",
+    description:
+      "Detects public YouTube videos, shorts, and playlists locally today. Automatic metadata and duration extraction requires the planned server-side YouTube Data API v3 route.",
+    category: "course-import",
+    defaultStatus: "not-configured",
+    statusLabel: INTEGRATION_STATUS_LABELS["not-configured"],
+    metaLabel: "URL detection active · API Phase 6G.3",
+    icon: "play-square",
+    coursePlatform: "YouTube",
+    capabilities: {
+      supportsPublicUrlImport: true,
+      supportsPlaylistImport: true,
+      supportsLessonDurations: true,
+      supportsManualCourseCreation: true,
+      supportsSyllabusPaste: true,
+      supportsOAuthConnection: false,
+      supportsProgressSync: false,
+      supportsCalendarRead: false,
+      supportsCalendarWrite: false,
+    },
+    capabilitySummary: [
+      {
+        label: "URL & ID detection",
+        detail: "Recognizes watch, youtu.be, shorts, playlist, and education links locally.",
+        supported: true,
+      },
+      {
+        label: "Public video & playlist metadata",
+        detail: "Available only when the server-side YouTube Data API v3 integration is configured.",
+        supported: true,
+      },
+      {
+        label: "Video durations",
+        detail: "Provided by YouTube Data API v3 for accessible public or unlisted videos.",
+        supported: true,
+      },
+      {
+        label: "Manual course creation & completion",
+        detail: "Add lessons manually and mark them complete inside CourseTrack.",
+        supported: true,
+      },
+      {
+        label: "Automatic watch-progress tracking",
+        detail: "Not supported — YouTube deprecated Watch History and Watch Later API endpoints.",
+        supported: false,
+      },
+    ],
+    limitations: [
+      "Server-side YouTube API requests are not enabled in Phase 6G.2; no metadata is fetched yet.",
+      "Private, deleted, and region-restricted videos cannot be imported automatically.",
+      "YouTube watch history cannot be synced via the official API; track lesson completion manually.",
+    ],
+    setupRequirements: [
+      "Phase 6G.3: Enable YouTube Data API v3 in a Google Cloud project.",
+      "Phase 6G.3: Configure YOUTUBE_API_KEY strictly on the server (never NEXT_PUBLIC_*).",
+      "Quota pool defaults to 10,000 units/day; caching and rate limiting apply on the server route.",
+    ],
+    targetPhase: "Phase 6G.3",
+    primaryActionLabel: "View Details",
+    manualFallbackLabel: "Import URL",
+    manualFallbackHref: "/courses/new?mode=url&platform=YouTube",
+  },
+  {
+    id: "udemy",
+    name: "Udemy",
+    subtitle: "Manual course entry & syllabus paste",
+    description:
+      "Udemy discontinued its Affiliate API v2.0 on January 1, 2025. Consumer account enrollment and progress sync are unavailable, so courses are added manually.",
+    category: "course-import",
+    defaultStatus: "manual-only",
+    statusLabel: INTEGRATION_STATUS_LABELS["manual-only"],
+    metaLabel: "Manual entry · No consumer API",
+    icon: "graduation-cap",
+    coursePlatform: "Udemy",
+    capabilities: {
+      supportsPublicUrlImport: false,
+      supportsPlaylistImport: false,
+      supportsLessonDurations: false,
+      supportsManualCourseCreation: true,
+      supportsSyllabusPaste: true,
+      supportsOAuthConnection: false,
+      supportsProgressSync: false,
+      supportsCalendarRead: false,
+      supportsCalendarWrite: false,
+    },
+    capabilitySummary: [
+      {
+        label: "URL detection & duplicate check",
+        detail: "Normalizes official udemy.com/course/ URLs and checks for duplicates.",
+        supported: true,
+      },
+      {
+        label: "Manual course creation",
+        detail: "Add course metadata, modules, lessons, and durations directly.",
+        supported: true,
+      },
+      {
+        label: "Syllabus paste workflow",
+        detail: "Copy your course outline into Manual Entry (automated parsing planned later).",
+        supported: true,
+      },
+      {
+        label: "Public consumer metadata API",
+        detail: "Unavailable — Udemy Affiliate API v2.0 was discontinued January 1, 2025.",
+        supported: false,
+      },
+      {
+        label: "Enrollment & progress sync",
+        detail: "Unsupported for individual learners (Udemy Business API is Enterprise-only).",
+        supported: false,
+      },
+    ],
+    limitations: [
+      "No official consumer API exists to retrieve Udemy course syllabi, durations, or enrollments.",
+      "CourseTrack does not scrape private Udemy pages or bypass authentication.",
+      "Track completed lectures manually inside CourseTrack.",
+    ],
+    setupRequirements: [
+      "No API key or connection is required for manual course tracking.",
+      "Paste any official Udemy course URL on the Add Course screen to prefill Manual Entry.",
+    ],
+    targetPhase: "Phase 6G.2",
+    primaryActionLabel: "View Details",
+    manualFallbackLabel: "Add Manually",
+    manualFallbackHref: "/courses/new?mode=manual&platform=Udemy",
+  },
+  {
+    id: "coursera",
+    name: "Coursera",
+    subtitle: "Manual course entry & syllabus paste",
+    description:
+      "Coursera does not offer an open consumer progress API. Official APIs require Enterprise or partner credentials, so individual courses are tracked manually.",
+    category: "course-import",
+    defaultStatus: "manual-only",
+    statusLabel: INTEGRATION_STATUS_LABELS["manual-only"],
+    metaLabel: "Manual entry · No consumer API",
+    icon: "book-marked",
+    coursePlatform: "Coursera",
+    capabilities: {
+      supportsPublicUrlImport: false,
+      supportsPlaylistImport: false,
+      supportsLessonDurations: false,
+      supportsManualCourseCreation: true,
+      supportsSyllabusPaste: true,
+      supportsOAuthConnection: false,
+      supportsProgressSync: false,
+      supportsCalendarRead: false,
+      supportsCalendarWrite: false,
+    },
+    capabilitySummary: [
+      {
+        label: "URL detection & duplicate check",
+        detail: "Recognizes official coursera.org/learn, specializations, and certificate links.",
+        supported: true,
+      },
+      {
+        label: "Manual course creation",
+        detail: "Create courses with custom modules, lesson durations, and target dates.",
+        supported: true,
+      },
+      {
+        label: "Syllabus paste workflow",
+        detail: "Keep your syllabus alongside your manual course setup.",
+        supported: true,
+      },
+      {
+        label: "Public consumer progress API",
+        detail: "Unavailable — modern Coursera APIs are restricted to Enterprise/Campus partners.",
+        supported: false,
+      },
+      {
+        label: "Enrollment & progress sync",
+        detail: "Unsupported for individual learner accounts.",
+        supported: false,
+      },
+    ],
+    limitations: [
+      "Unauthenticated legacy catalog endpoints are restricted and unreliable.",
+      "CourseTrack does not scrape Coursera pages or request your Coursera password.",
+      "Progress must be updated manually inside CourseTrack.",
+    ],
+    setupRequirements: [
+      "No API key or connection is required for manual course tracking.",
+      "Paste any official Coursera link on the Add Course screen to prefill Manual Entry.",
+    ],
+    targetPhase: "Phase 6G.2",
+    primaryActionLabel: "View Details",
+    manualFallbackLabel: "Add Manually",
+    manualFallbackHref: "/courses/new?mode=manual&platform=Coursera",
+  },
+  {
+    id: "google-calendar",
+    name: "Google Calendar",
+    subtitle: "Study-session calendar sync",
+    description:
+      "Planned for Phase 7 with backend authentication and encrypted server-side token storage. Will push study sessions to a dedicated CourseTrack calendar with optional free/busy checks.",
+    category: "calendar-sync",
+    defaultStatus: "requires-backend",
+    statusLabel: INTEGRATION_STATUS_LABELS["requires-backend"],
+    metaLabel: "Planned · Phase 7 backend",
+    icon: "calendar",
+    capabilities: {
+      supportsPublicUrlImport: false,
+      supportsPlaylistImport: false,
+      supportsLessonDurations: false,
+      supportsManualCourseCreation: false,
+      supportsSyllabusPaste: false,
+      supportsOAuthConnection: true,
+      supportsProgressSync: false,
+      supportsCalendarRead: true,
+      supportsCalendarWrite: true,
+    },
+    capabilitySummary: [
+      {
+        label: "Dedicated secondary calendar push",
+        detail: "Planned via least-privilege calendar.app.created scope in Phase 7.",
+        supported: true,
+      },
+      {
+        label: "Optional free/busy conflict overlay",
+        detail: "Planned via calendar.events.freebusy without reading private event titles.",
+        supported: true,
+      },
+      {
+        label: "Browser-only OAuth token storage",
+        detail: "Forbidden — OAuth tokens are never stored in localStorage.",
+        supported: false,
+      },
+      {
+        label: "Active connection right now",
+        detail: "Unavailable until Phase 7 adds user authentication and database persistence.",
+        supported: false,
+      },
+    ],
+    limitations: [
+      "Requires backend user accounts, CSRF state + PKCE OAuth routes, and encrypted token storage.",
+      "Google Calendar API scopes are classified as Sensitive Scopes and require OAuth verification for public launch.",
+      "CourseTrack does not display a connected or syncing status until real OAuth exists.",
+    ],
+    setupRequirements: [
+      "Phase 7: Authenticated backend and Postgres database for OAuthAccount & CalendarSyncRecord.",
+      "Phase 7: Google Cloud OAuth 2.0 credentials (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET).",
+      "Phase 7: Server-side token encryption key and programmatic revocation endpoint.",
+    ],
+    targetPhase: "Phase 7",
+    primaryActionLabel: "View Details",
+  },
+  {
+    id: "other",
+    name: "Other Websites",
+    subtitle: "edX, Frontend Masters, docs & custom links",
+    description:
+      "Validate and normalize any external HTTP or HTTPS learning link locally, check for duplicates, and prefill Manual Entry with your course URL.",
+    category: "course-import",
+    defaultStatus: "manual-only",
+    statusLabel: INTEGRATION_STATUS_LABELS["manual-only"],
+    metaLabel: "Any HTTP(S) URL · Manual entry",
+    icon: "globe",
+    coursePlatform: "Other",
+    capabilities: {
+      supportsPublicUrlImport: false,
+      supportsPlaylistImport: false,
+      supportsLessonDurations: false,
+      supportsManualCourseCreation: true,
+      supportsSyllabusPaste: true,
+      supportsOAuthConnection: false,
+      supportsProgressSync: false,
+      supportsCalendarRead: false,
+      supportsCalendarWrite: false,
+    },
+    capabilitySummary: [
+      {
+        label: "Safe HTTP/HTTPS URL validation",
+        detail: "Rejects unsupported protocols, malformed URLs, and embedded credentials.",
+        supported: true,
+      },
+      {
+        label: "Duplicate course detection",
+        detail: "Compares canonicalized URLs against courses already in your workspace.",
+        supported: true,
+      },
+      {
+        label: "Manual course creation & syllabus paste",
+        detail: "Add any external course with custom modules, lessons, and deadlines.",
+        supported: true,
+      },
+      {
+        label: "Guaranteed automatic extraction",
+        detail: "Not supported — arbitrary server-side URL fetching is disabled for security.",
+        supported: false,
+      },
+    ],
+    limitations: [
+      "CourseTrack does not fetch arbitrary user-supplied URLs from the server (prevents SSRF).",
+      "No metadata, syllabus, or progress extraction is guaranteed for third-party sites.",
+    ],
+    setupRequirements: [
+      "No setup required. Paste any valid HTTP or HTTPS course link in Add Course.",
+    ],
+    targetPhase: "Phase 6G.2",
+    primaryActionLabel: "View Details",
+    manualFallbackLabel: "Import Course",
+    manualFallbackHref: "/courses/new?mode=url&platform=Other",
+  },
+];
+
+export const INTEGRATION_MAP: Record<IntegrationProvider, IntegrationDefinition> =
+  INTEGRATION_REGISTRY.reduce(
+    (acc, item) => {
+      acc[item.id] = item;
+      return acc;
+    },
+    {} as Record<IntegrationProvider, IntegrationDefinition>,
+  );
+
+export function getIntegrationDefinition(
+  provider: IntegrationProvider,
+): IntegrationDefinition {
+  return INTEGRATION_MAP[provider];
+}
+
+export function getAllIntegrations(): readonly IntegrationDefinition[] {
+  return INTEGRATION_REGISTRY;
+}
+
+export function getCourseImportIntegrations(): readonly IntegrationDefinition[] {
+  return INTEGRATION_REGISTRY.filter(
+    (item) => item.category === "course-import",
+  );
+}

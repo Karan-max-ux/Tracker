@@ -2,7 +2,6 @@ import type {
   AvailabilityDayWindow,
   NotificationSetting,
   PersonalCommitment,
-  PlatformIntegration,
 } from "@/types";
 
 export const AVAILABILITY_WINDOWS: AvailabilityDayWindow[] = [
@@ -121,58 +120,5 @@ export const NOTIFICATION_SETTINGS: NotificationSetting[] = [
     title: "Weekly progress summary",
     description: "Sunday evening recap of completed hours",
     defaultEnabled: true,
-  },
-];
-
-export const PLATFORM_INTEGRATIONS: PlatformIntegration[] = [
-  {
-    id: "youtube",
-    name: "YouTube",
-    subtitle: "Playlist & video duration extraction",
-    description:
-      "Automatically extracts playlist modules, lesson titles, and exact video durations from public YouTube links.",
-    status: "Connected",
-    metaLabel: "API synced",
-    actionLabel: "Manage",
-    actionVariant: "outline",
-    icon: "play-square",
-  },
-  {
-    id: "udemy",
-    name: "Udemy",
-    subtitle: "Public syllabus & progress sync",
-    description:
-      "Connect your Udemy account to import enrolled courses and sync completed lectures where supported.",
-    status: "Not connected",
-    metaLabel: "OAuth / Token",
-    actionLabel: "Connect",
-    actionVariant: "default",
-    icon: "graduation-cap",
-  },
-  {
-    id: "coursera",
-    name: "Coursera",
-    subtitle: "Direct API sync unavailable",
-    description:
-      "Coursera does not provide public progress APIs. Public course metadata can be imported or entered manually.",
-    status: "Unsupported",
-    metaLabel: "Manual tracking",
-    actionLabel: "Add Manually",
-    actionHref: "/courses/new",
-    actionVariant: "outline",
-    icon: "book-marked",
-  },
-  {
-    id: "other",
-    name: "Other Websites",
-    subtitle: "edX, Frontend Masters, Docs",
-    description:
-      "Create courses manually from any learning website with custom modules, lesson durations, and target deadlines.",
-    status: "Manual import available",
-    metaLabel: "Any URL",
-    actionLabel: "Import Course",
-    actionHref: "/courses/new",
-    actionVariant: "outline",
-    icon: "globe",
   },
 ];
