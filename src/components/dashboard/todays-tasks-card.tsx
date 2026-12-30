@@ -14,6 +14,7 @@ interface TodaysTasksCardProps {
   tasks: TaskRecord[];
   upcomingCount: number;
   pendingCount: number;
+  overdueCount?: number;
   onToggleTask: (taskId: string) => void;
   resolveCourseTitle: (courseId: string) => string | undefined;
 }
@@ -22,6 +23,7 @@ export function TodaysTasksCard({
   tasks,
   upcomingCount,
   pendingCount,
+  overdueCount = 0,
   onToggleTask,
   resolveCourseTitle,
 }: TodaysTasksCardProps) {
@@ -42,6 +44,7 @@ export function TodaysTasksCard({
           </Badge>
           <span className="text-label-sm text-text-secondary tabular-nums">
             {pendingCount} pending · {upcomingCount} upcoming
+            {overdueCount > 0 ? ` · ${overdueCount} overdue` : ""}
           </span>
         </div>
         <Link

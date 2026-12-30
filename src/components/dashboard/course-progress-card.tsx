@@ -40,7 +40,7 @@ export function CourseProgressCard({ courses }: CourseProgressCardProps) {
                       {course.shortTitle}
                     </span>
                     <span className="text-body-sm text-text-secondary truncate">
-                      {course.category} · {counts.completedLessons} /{" "}
+                      {course.platform} · {counts.completedLessons} /{" "}
                       {counts.totalLessons} lessons
                     </span>
                   </div>

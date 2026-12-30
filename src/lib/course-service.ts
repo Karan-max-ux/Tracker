@@ -1,4 +1,5 @@
 import { format, parseISO } from "date-fns";
+import { formatDeadlineDate, getLocalDaysUntil } from "@/lib/date";
 import type {
   ComputedCourseStats,
   CourseRecord,
@@ -9,7 +10,13 @@ import type {
   UpdateCourseInput,
   WorkspaceCourseSummary,
 } from "@/types/course";
-import type { CourseIconName, CoursePlatform, CourseStatus } from "@/types";
+import type {
+  AiRecommendation,
+  CourseIconName,
+  CoursePlatform,
+  CourseStatus,
+  UpcomingDeadline,
+} from "@/types";
 
 export const COURSES_STORAGE_KEY = "coursetrack:courses:v1";
 
@@ -237,6 +244,126 @@ export function computeWorkspaceSummary(
     totalRemainingHours: minutesToHours(totalRemainingMinutes),
     activeRemainingHours: minutesToHours(activeRemainingMinutes),
     overallProgress,
+  };
+}
+
+/**
+ * Computes live upcoming course deadlines within [0, maxDays] local calendar days.
+ * Excludes completed courses and past/expired target dates.
+ */
+export function computeUpcomingCourseDeadlines(
+  courses: CourseRecord[],
+  referenceDate: string,
+  maxDays = 30,
+): UpcomingDeadline[] {
+  if (!referenceDate) return [];
+
+  return courses
+    .filter((course) => course.status !== "Completed")
+    .map((course) => {
+      const daysLeft = getLocalDaysUntil(course.targetDate, referenceDate);
+      return { course, daysLeft };
+    })
+    .filter(
+      (item): item is { course: CourseRecord; daysLeft: number } =>
+        item.daysLeft !== null &&
+        item.daysLeft >= 0 &&
+        item.daysLeft <= maxDays,
+    )
+    .sort((a, b) => a.daysLeft - b.daysLeft || a.course.title.localeCompare(b.course.title))
+    .map(({ course, daysLeft }) => {
+      const isUrgent =
+        Boolean(course.isUrgent) ||
+        course.priority === "Urgent" ||
+        daysLeft <= 7;
+
+      return {
+        id: `deadline-${course.id}`,
+        courseId: course.id,
+        courseTitle: course.title,
+        priority: isUrgent ? "Urgent" : "Medium",
+        dueDateLabel: formatDeadlineDate(course.targetDate),
+        daysLeft,
+        progress: course.progress,
+      };
+    });
+}
+
+/**
+ * Derives a deterministic study focus recommendation from live courses and user preferences.
+ * Never makes an external AI call and never references hardcoded course names.
+ */
+export function computeDashboardRecommendation(
+  courses: CourseRecord[],
+  preferredSessionMinutes: number,
+): AiRecommendation {
+  if (courses.length === 0) {
+    return {
+      title: "Add Your First Course",
+      subtitle: "Get started",
+      message:
+        "Create a course to track lesson progress, target deadlines, and focused study sessions.",
+      ctaLabel: "Add Course",
+      ctaHref: "/courses/new",
+    };
+  }
+
+  const active = courses.filter((course) => course.status === "In Progress");
+  const notStarted = courses.filter(
+    (course) => course.status === "Not Started",
+  );
+  const candidates = active.length > 0 ? active : notStarted;
+
+  if (candidates.length === 0) {
+    const hasPaused = courses.some((course) => course.status === "Paused");
+    if (hasPaused) {
+      return {
+        title: "Resume a Paused Course",
+        subtitle: "No active courses",
+        message:
+          "All remaining courses are currently paused. Resume one whenever you are ready to continue.",
+        ctaLabel: "View My Courses",
+        ctaHref: "/courses",
+      };
+    }
+
+    return {
+      title: "All Courses Completed",
+      subtitle: "Great work",
+      message:
+        "Every course in your workspace is complete. Review finished material or add a new course.",
+      ctaLabel: "Add Course",
+      ctaHref: "/courses/new",
+    };
+  }
+
+  const chosen = [...candidates].sort((a, b) => {
+    const remA = Math.max(0, a.totalDuration - a.completedDuration);
+    const remB = Math.max(0, b.totalDuration - b.completedDuration);
+    if (remB !== remA) return remB - remA;
+    if (Boolean(b.isUrgent) !== Boolean(a.isUrgent)) {
+      return b.isUrgent ? 1 : -1;
+    }
+    return a.targetDate.localeCompare(b.targetDate);
+  })[0];
+
+  const remainingHours = minutesToHours(
+    Math.max(0, chosen.totalDuration - chosen.completedDuration),
+  );
+  const priorityLabel = chosen.isUrgent
+    ? "Urgent"
+    : `${chosen.priority} priority`;
+  const sessionLabel =
+    preferredSessionMinutes > 0
+      ? `${preferredSessionMinutes} min suggested`
+      : "Focused session suggested";
+
+  return {
+    title: `Prioritize ${chosen.shortTitle}`,
+    subtitle: `${sessionLabel} · ${priorityLabel}`,
+    message: `${chosen.title} has ${remainingHours}h remaining. Consider completing one focused session today before starting another course.`,
+    ctaLabel: "Open Course",
+    ctaHref: `/courses/${chosen.id}`,
   };
 }
 

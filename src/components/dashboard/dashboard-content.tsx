@@ -5,17 +5,24 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
-import { AI_RECOMMENDATION, UPCOMING_DEADLINES } from "@/data/mock/dashboard";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
 import { useStudySessions } from "@/hooks/use-study-sessions";
 import { useTasks } from "@/hooks/use-tasks";
+import {
+  computeDashboardRecommendation,
+  computeUpcomingCourseDeadlines,
+} from "@/lib/course-service";
 import {
   formatShortDateBadge,
   formatWeekRangeLabel,
   getDurationMinutes,
   getLocalWeekDates,
 } from "@/lib/date";
-import { getSessionsForDate, getSessionsForWeek } from "@/lib/study-session-service";
+import {
+  getSessionsForDate,
+  getSessionsForWeek,
+} from "@/lib/study-session-service";
 import { isTaskToday } from "@/lib/task-service";
 import type { DashboardStat } from "@/types";
 import { AiRecommendationCard } from "./ai-recommendation-card";
@@ -26,8 +33,9 @@ import { UpcomingDeadlinesCard } from "./upcoming-deadlines-card";
 import { WeeklyScheduleCard } from "./weekly-schedule-card";
 
 function formatTargetDuration(totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
+  const safe = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
   return `${hours}h ${String(mins).padStart(2, "0")}m`;
 }
 
@@ -40,6 +48,8 @@ export function DashboardContent() {
     toggleTaskCompletion,
   } = useTasks();
   const { sessions, todayDate: sessionTodayDate } = useStudySessions();
+  const { preferences } = usePreferences();
+
   const activeToday = todayDate || sessionTodayDate;
   const dateBadge = activeToday ? formatShortDateBadge(activeToday) : undefined;
 
@@ -55,16 +65,28 @@ export function DashboardContent() {
     () => getSessionsForWeek(sessions, weekDates),
     [sessions, weekDates],
   );
-  const todaysPlannedMinutes = useMemo(() => {
-    if (!activeToday) return 0;
-    return getSessionsForDate(sessions, activeToday)
-      .filter((session) => session.status !== "Cancelled")
-      .reduce(
-        (sum, session) =>
-          sum + getDurationMinutes(session.startTime, session.endTime),
-        0,
-      );
+
+  const { todaysPlannedMinutes, todaysCompletedMinutes } = useMemo(() => {
+    if (!activeToday) {
+      return { todaysPlannedMinutes: 0, todaysCompletedMinutes: 0 };
+    }
+    const todaySessions = getSessionsForDate(sessions, activeToday);
+    let planned = 0;
+    let completed = 0;
+    for (const session of todaySessions) {
+      if (session.status === "Cancelled") continue;
+      const duration = getDurationMinutes(session.startTime, session.endTime);
+      planned += duration;
+      if (session.status === "Completed") {
+        completed += duration;
+      }
+    }
+    return {
+      todaysPlannedMinutes: planned,
+      todaysCompletedMinutes: completed,
+    };
   }, [sessions, activeToday]);
+
   const upcomingScheduledSessions = useMemo(() => {
     if (!activeToday) return [];
     return sessions.filter(
@@ -79,7 +101,7 @@ export function DashboardContent() {
         id: "active-courses",
         label: "Active Courses",
         value: String(courseSummary.activeCourses),
-        description: "Currently learning",
+        description: `${courseSummary.totalCourses} total · ${courseSummary.completedCourses} completed`,
         icon: "book-open",
       },
       {
@@ -93,52 +115,54 @@ export function DashboardContent() {
         id: "remaining-workload",
         label: "Remaining Workload",
         value: `${courseSummary.activeRemainingHours}h`,
-        description: "Estimated study time",
+        description: "Active courses remaining",
         icon: "clock",
       },
       {
         id: "todays-target",
         label: "Today's Target",
-        value: activeToday ? formatTargetDuration(todaysPlannedMinutes) : "—",
-        description: "Planned study duration",
+        value: formatTargetDuration(preferences.dailyTargetMinutes),
+        description: activeToday
+          ? `Planned ${formatTargetDuration(todaysPlannedMinutes)} · Done ${formatTargetDuration(todaysCompletedMinutes)}`
+          : "Daily study goal",
         icon: "calendar",
       },
     ],
-    [courseSummary, activeToday, todaysPlannedMinutes],
+    [
+      courseSummary,
+      preferences.dailyTargetMinutes,
+      activeToday,
+      todaysPlannedMinutes,
+      todaysCompletedMinutes,
+    ],
   );
 
   const todaysTasks = useMemo(
     () =>
-      todayDate
-        ? tasks.filter((task) => isTaskToday(task, todayDate))
+      activeToday
+        ? tasks.filter((task) => isTaskToday(task, activeToday))
         : [],
-    [tasks, todayDate],
+    [tasks, activeToday],
   );
 
-  const displayedCourses = useMemo(() => {
-    const active = courses.filter((course) => course.status === "In Progress");
-    if (active.length >= 4) return active.slice(0, 4);
-    const others = courses.filter((course) => course.status !== "In Progress");
-    return [...active, ...others].slice(0, 4);
-  }, [courses]);
+  const activeCourses = useMemo(
+    () =>
+      courses.filter((course) => course.status === "In Progress").slice(0, 4),
+    [courses],
+  );
+
+  const recommendation = useMemo(
+    () =>
+      computeDashboardRecommendation(
+        courses,
+        preferences.preferredSessionMinutes,
+      ),
+    [courses, preferences.preferredSessionMinutes],
+  );
 
   const liveDeadlines = useMemo(
-    () =>
-      UPCOMING_DEADLINES.filter((deadline) =>
-        courses.some((course) => course.id === deadline.courseId),
-      ).map((deadline) => {
-        const matched = courses.find(
-          (course) => course.id === deadline.courseId,
-        );
-        return matched
-          ? {
-              ...deadline,
-              courseTitle: matched.title,
-              progress: matched.progress,
-            }
-          : deadline;
-      }),
-    [courses],
+    () => computeUpcomingCourseDeadlines(courses, activeToday, 30),
+    [courses, activeToday],
   );
 
   return (
@@ -171,6 +195,7 @@ export function DashboardContent() {
           tasks={todaysTasks}
           upcomingCount={taskSummary.upcomingCount}
           pendingCount={taskSummary.pending + taskSummary.inProgress}
+          overdueCount={taskSummary.overdue}
           onToggleTask={toggleTaskCompletion}
           resolveCourseTitle={(id) => getCourse(id)?.title}
         />
@@ -184,11 +209,11 @@ export function DashboardContent() {
         />
       </section>
 
-      {/* Row 2: Course Progress & AI Recommendation + Upcoming Deadlines */}
+      {/* Row 2: Course Progress & Study Focus + Upcoming Deadlines */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <CourseProgressCard courses={displayedCourses} />
+        <CourseProgressCard courses={activeCourses} />
         <div className="lg:col-span-5 flex flex-col gap-6">
-          <AiRecommendationCard recommendation={AI_RECOMMENDATION} />
+          <AiRecommendationCard recommendation={recommendation} />
           <UpcomingDeadlinesCard deadlines={liveDeadlines} />
         </div>
       </section>

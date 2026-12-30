@@ -197,6 +197,22 @@ export function formatCompactDuration(minutes: number): string {
   return `${minutes}m`;
 }
 
+/**
+ * Returns the whole-day difference (target - reference) in local calendar days.
+ * Uses local midnights and rounding to avoid UTC shifts and 23h/25h DST drift.
+ */
+export function getLocalDaysUntil(
+  targetIsoDate: string,
+  referenceIsoDate: string = getLocalDateString(),
+): number | null {
+  if (!isValidDateString(targetIsoDate) || !isValidDateString(referenceIsoDate)) {
+    return null;
+  }
+  const target = parseLocalDate(targetIsoDate);
+  const reference = parseLocalDate(referenceIsoDate);
+  return Math.round((target.getTime() - reference.getTime()) / 86400000);
+}
+
 export function formatShortDateBadge(isoDate: string): string {
   return format(parseLocalDate(isoDate), "EEE, MMM d");
 }
