@@ -11,12 +11,174 @@ export function getLocalDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_24H_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * Validates that a string is a real local calendar date in YYYY-MM-DD format.
+ */
+export function isValidDateString(value: string): boolean {
+  const match = ISO_DATE_PATTERN.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const local = new Date(year, month - 1, day);
+  return (
+    local.getFullYear() === year &&
+    local.getMonth() === month - 1 &&
+    local.getDate() === day
+  );
+}
+
+/**
+ * Parses a YYYY-MM-DD string into a local-midnight Date object (avoids UTC shifts).
+ */
+export function parseLocalDate(isoDate: string): Date {
+  const match = ISO_DATE_PATTERN.exec(isoDate);
+  if (!match) {
+    return parseISO(isoDate);
+  }
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+export function isValidTimeString(value: string): boolean {
+  return TIME_24H_PATTERN.test(value);
+}
+
+export function timeToMinutes(time: string): number {
+  const match = TIME_24H_PATTERN.exec(time);
+  if (!match) return -1;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function getDurationMinutes(startTime: string, endTime: string): number {
+  const start = timeToMinutes(startTime);
+  const end = timeToMinutes(endTime);
+  if (start < 0 || end < 0 || end <= start) return 0;
+  return end - start;
+}
+
+/**
+ * Adds local calendar days using local Date arithmetic (DST-safe).
+ */
+export function addLocalDays(isoDate: string, days: number): string {
+  const date = parseLocalDate(isoDate);
+  return getLocalDateString(
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() + days),
+  );
+}
+
+/**
+ * Adds local calendar months, clamping the day when the target month is shorter.
+ */
+export function addLocalMonths(isoDate: string, months: number): string {
+  const date = parseLocalDate(isoDate);
+  const targetYear = date.getFullYear();
+  const targetMonth = date.getMonth() + months;
+  const firstOfTarget = new Date(targetYear, targetMonth, 1);
+  const maxDay = new Date(
+    firstOfTarget.getFullYear(),
+    firstOfTarget.getMonth() + 1,
+    0,
+  ).getDate();
+  const clampedDay = Math.min(date.getDate(), maxDay);
+  return getLocalDateString(
+    new Date(firstOfTarget.getFullYear(), firstOfTarget.getMonth(), clampedDay),
+  );
+}
+
+/**
+ * Returns the Monday YYYY-MM-DD of the local week containing isoDate.
+ */
+export function getStartOfLocalWeek(isoDate: string): string {
+  const date = parseLocalDate(isoDate);
+  const jsDay = date.getDay(); // 0 = Sun, 1 = Mon, ... 6 = Sat
+  const diffFromMonday = jsDay === 0 ? -6 : 1 - jsDay;
+  return addLocalDays(isoDate, diffFromMonday);
+}
+
+/**
+ * Returns the 7 consecutive YYYY-MM-DD strings (Mon..Sun) for the week containing isoDate.
+ */
+export function getLocalWeekDates(isoDate: string): string[] {
+  const monday = getStartOfLocalWeek(isoDate);
+  return Array.from({ length: 7 }, (_, idx) => addLocalDays(monday, idx));
+}
+
+/**
+ * Returns full Monday..Sunday weeks covering the entire month of isoDate.
+ */
+export function getLocalMonthGridDates(isoDate: string): string[] {
+  const date = parseLocalDate(isoDate);
+  const firstOfMonth = getLocalDateString(
+    new Date(date.getFullYear(), date.getMonth(), 1),
+  );
+  const lastOfMonth = getLocalDateString(
+    new Date(date.getFullYear(), date.getMonth() + 1, 0),
+  );
+  const gridStart = getStartOfLocalWeek(firstOfMonth);
+  const lastWeekMonday = getStartOfLocalWeek(lastOfMonth);
+  const gridEnd = addLocalDays(lastWeekMonday, 6);
+
+  const dates: string[] = [];
+  let cursor = gridStart;
+  while (cursor <= gridEnd && dates.length < 42) {
+    dates.push(cursor);
+    cursor = addLocalDays(cursor, 1);
+  }
+  return dates;
+}
+
+export function isSameLocalMonth(dateA: string, dateB: string): boolean {
+  return dateA.slice(0, 7) === dateB.slice(0, 7);
+}
+
+export function formatMonthYearLabel(isoDate: string): string {
+  return format(parseLocalDate(isoDate), "MMMM yyyy");
+}
+
+export function formatFullDateLabel(isoDate: string): string {
+  return format(parseLocalDate(isoDate), "EEEE, MMMM d, yyyy");
+}
+
+export function formatShortWeekday(isoDate: string): string {
+  return format(parseLocalDate(isoDate), "EEE");
+}
+
+export function formatWeekRangeLabel(weekDates: string[]): string {
+  if (weekDates.length === 0) return "";
+  const first = parseLocalDate(weekDates[0]);
+  const last = parseLocalDate(weekDates[weekDates.length - 1]);
+  if (first.getFullYear() !== last.getFullYear()) {
+    return `${format(first, "MMM d, yyyy")} – ${format(last, "MMM d, yyyy")}`;
+  }
+  return `${format(first, "MMM d")} – ${format(last, "MMM d")}`;
+}
+
+export function formatHoursFromMinutes(minutes: number): string {
+  return `${(minutes / 60).toFixed(1)}h`;
+}
+
+export function formatCompactDuration(minutes: number): string {
+  if (minutes >= 60 && minutes % 60 === 0) {
+    return `${minutes / 60}h`;
+  }
+  if (minutes > 60) {
+    const hrs = Math.floor(minutes / 60);
+    const rem = minutes % 60;
+    return `${hrs}h ${rem}m`;
+  }
+  return `${minutes}m`;
+}
+
 export function formatShortDateBadge(isoDate: string): string {
-  return format(parseISO(isoDate), "EEE, MMM d");
+  return format(parseLocalDate(isoDate), "EEE, MMM d");
 }
 
 export function formatDeadlineDate(isoDate: string): string {
-  return format(parseISO(isoDate), "MMM d, yyyy");
+  return format(parseLocalDate(isoDate), "MMM d, yyyy");
 }
 
 export function formatMinutes(minutes: number): string {

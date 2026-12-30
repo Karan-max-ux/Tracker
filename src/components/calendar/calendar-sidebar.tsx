@@ -1,38 +1,56 @@
 import { Card, CardTitle } from "@/components/ui/card";
-import type { CalendarWeekSummaryMetric } from "@/types";
+import { formatHoursFromMinutes } from "@/lib/date";
+import type { StudySessionWeekSummary } from "@/types/study-session";
 
 interface CalendarSidebarProps {
-  metrics: CalendarWeekSummaryMetric[];
+  summary: StudySessionWeekSummary;
 }
 
 const LEGEND_ITEMS = [
   {
-    id: "locked",
-    label: "Locked session",
-    swatchClass: "bg-primary",
-    textClass: "text-on-surface",
-  },
-  {
-    id: "planned",
-    label: "Planned session",
+    id: "scheduled",
+    label: "Scheduled session",
     swatchClass: "bg-surface border border-border-strong",
     textClass: "text-on-surface",
   },
   {
     id: "completed",
-    label: "Completed / Unavailable",
+    label: "Completed session",
     swatchClass: "bg-surface-subtle border border-border",
     textClass: "text-on-surface",
   },
   {
-    id: "missed",
-    label: "Missed / Postponed",
+    id: "cancelled",
+    label: "Cancelled session",
     swatchClass: "bg-surface border border-dashed border-border-strong",
     textClass: "text-text-secondary",
   },
 ];
 
-export function CalendarSidebar({ metrics }: CalendarSidebarProps) {
+export function CalendarSidebar({ summary }: CalendarSidebarProps) {
+  const metrics = [
+    {
+      id: "total-planned",
+      label: "Total planned",
+      value: formatHoursFromMinutes(summary.totalPlannedMinutes),
+    },
+    {
+      id: "completed",
+      label: "Completed",
+      value: `${formatHoursFromMinutes(summary.completedMinutes)} (${summary.completedCount})`,
+    },
+    {
+      id: "remaining",
+      label: "Remaining",
+      value: `${formatHoursFromMinutes(summary.remainingMinutes)} (${summary.scheduledCount})`,
+    },
+    {
+      id: "cancelled",
+      label: "Cancelled",
+      value: String(summary.cancelledCount),
+    },
+  ];
+
   return (
     <aside className="lg:col-span-3 flex flex-col gap-4">
       <Card>

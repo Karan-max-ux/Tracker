@@ -1,45 +1,69 @@
-import { Check, Lock } from "lucide-react";
+import { Check } from "lucide-react";
+import {
+  formatCompactDuration,
+  formatShortWeekday,
+  getDurationMinutes,
+  parseLocalDate,
+} from "@/lib/date";
 import { cn } from "@/lib/utils";
-import type {
-  CalendarDayHeader,
-  CalendarTimeRow,
-  CalendarWeekSlotSession,
-} from "@/types";
+import type { StudySessionRecord } from "@/types/study-session";
 
 interface CalendarWeekViewProps {
-  days: CalendarDayHeader[];
-  rows: CalendarTimeRow[];
+  weekDates: string[];
+  selectedDate: string;
+  todayDate: string;
+  sessions: StudySessionRecord[];
+  resolveCourseTitle: (courseId: string) => string | undefined;
+  onSelectDate: (date: string) => void;
+  onSelectSession: (session: StudySessionRecord) => void;
+  onEmptySlotClick: (date: string, hour: string) => void;
 }
 
-function SessionCard({ session }: { session: CalendarWeekSlotSession }) {
-  const isLocked = session.status === "Locked";
+const BASELINE_HOURS = ["08", "09", "10", "12", "14", "16", "19"];
+
+function getDisplayedHours(sessions: StudySessionRecord[]): string[] {
+  const hours = new Set<string>(BASELINE_HOURS);
+  for (const session of sessions) {
+    hours.add(session.startTime.slice(0, 2));
+  }
+  return Array.from(hours).sort((a, b) => a.localeCompare(b));
+}
+
+function SessionCard({
+  session,
+  courseLabel,
+  onClick,
+}: {
+  session: StudySessionRecord;
+  courseLabel: string;
+  onClick: () => void;
+}) {
   const isCompleted = session.status === "Completed";
-  const isMissed = session.status === "Missed";
+  const isCancelled = session.status === "Cancelled";
+  const duration = getDurationMinutes(session.startTime, session.endTime);
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
-        "p-2 rounded border flex flex-col gap-1",
-        isLocked
-          ? "bg-primary border-primary text-on-primary"
-          : isCompleted
-            ? "bg-surface-subtle border-border"
-            : isMissed
-              ? "bg-surface border-dashed border-border-strong"
-              : "bg-surface border-border-strong",
+        "w-full text-left p-2 rounded border flex flex-col gap-0.5 transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer",
+        isCompleted
+          ? "bg-surface-subtle border-border hover:border-border-strong"
+          : isCancelled
+            ? "bg-surface border-dashed border-border-strong hover:bg-surface-subtle/50"
+            : "bg-surface border-border-strong hover:bg-surface-subtle/50",
       )}
     >
       <div className="flex items-center justify-between gap-1">
         <span
           className={cn(
             "text-label-sm truncate",
-            isLocked
-              ? "text-on-primary"
+            isCancelled
+              ? "text-text-secondary line-through"
               : isCompleted
                 ? "text-on-surface-subtle"
-                : isMissed
-                  ? "text-text-secondary"
-                  : "text-on-surface",
+                : "text-on-surface",
           )}
         >
           {session.title}
@@ -50,105 +74,138 @@ function SessionCard({ session }: { session: CalendarWeekSlotSession }) {
             aria-hidden="true"
           />
         )}
-        {isLocked && (
-          <Lock
-            className="w-3 h-3 text-on-primary shrink-0 stroke-[2]"
-            aria-hidden="true"
-          />
-        )}
       </div>
-      <span
-        className={cn(
-          "text-label-sm tabular-nums",
-          isLocked ? "text-on-primary" : "text-secondary",
-        )}
-      >
-        {session.durationLabel} · {session.status}
+      <span className="text-label-sm text-secondary truncate">
+        {courseLabel}
       </span>
-    </div>
+      <span className="text-label-sm text-text-secondary tabular-nums">
+        {session.startTime} · {formatCompactDuration(duration)} ·{" "}
+        {session.status}
+      </span>
+    </button>
   );
 }
 
-export function CalendarWeekView({ days, rows }: CalendarWeekViewProps) {
+export function CalendarWeekView({
+  weekDates,
+  selectedDate,
+  todayDate,
+  sessions,
+  resolveCourseTitle,
+  onSelectDate,
+  onSelectSession,
+  onEmptySlotClick,
+}: CalendarWeekViewProps) {
+  const hours = getDisplayedHours(sessions);
+
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[680px]">
+      <div className="min-w-[700px]">
         {/* Day Headers */}
         <div className="grid grid-cols-8 border-b border-border bg-surface-subtle text-center">
           <div className="p-3 text-label-sm text-secondary border-r border-border flex items-center justify-center">
             Time
           </div>
-          {days.map((day, index) => (
-            <div
-              key={`${day.dayShort}-${day.dayNumber}`}
-              className={cn(
-                "p-3",
-                index < days.length - 1 && "border-r border-border",
-                day.isToday && "bg-primary text-on-primary",
-              )}
-            >
-              <span
+          {weekDates.map((date, index) => {
+            const isToday = Boolean(todayDate) && date === todayDate;
+            const isSelected = date === selectedDate;
+            const dayNumber = parseLocalDate(date).getDate();
+
+            return (
+              <button
+                key={date}
+                type="button"
+                onClick={() => onSelectDate(date)}
+                aria-pressed={isSelected}
+                aria-label={`Select ${date}`}
                 className={cn(
-                  "block text-label-sm",
-                  day.isToday ? "text-on-primary" : "text-secondary",
+                  "p-3 transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary cursor-pointer",
+                  index < weekDates.length - 1 && "border-r border-border",
+                  isToday
+                    ? "bg-primary text-on-primary"
+                    : isSelected
+                      ? "bg-surface text-on-surface font-medium"
+                      : "hover:bg-surface/70",
                 )}
               >
-                {day.dayShort}
-              </span>
-              <span
-                className={cn(
-                  "text-label-md tabular-nums",
-                  day.isToday ? "text-on-primary" : "text-on-surface-subtle",
-                )}
-              >
-                {day.dayNumber}
-              </span>
-            </div>
-          ))}
+                <span
+                  className={cn(
+                    "block text-label-sm",
+                    isToday ? "text-on-primary" : "text-secondary",
+                  )}
+                >
+                  {formatShortWeekday(date)}
+                </span>
+                <span
+                  className={cn(
+                    "text-label-md tabular-nums",
+                    isToday ? "text-on-primary" : "text-on-surface-subtle",
+                  )}
+                >
+                  {dayNumber}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Time Rows */}
         <div className="divide-y divide-border text-body-sm">
-          {rows.map((row) => {
-            if (row.unavailableLabel) {
-              return (
-                <div key={row.time} className="grid grid-cols-8 min-h-[64px]">
-                  <div className="p-2 text-mono-sm font-mono text-text-secondary border-r border-border tabular-nums">
-                    {row.time}
-                  </div>
-                  <div className="col-span-7 p-2 bg-surface-subtle flex items-center justify-center text-label-sm text-secondary text-center">
-                    {row.unavailableLabel}
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div key={row.time} className="grid grid-cols-8 min-h-[84px]">
-                <div className="p-2 text-mono-sm font-mono text-text-secondary border-r border-border tabular-nums">
-                  {row.time}
-                </div>
-                {days.map((day, dayIndex) => {
-                  const session = row.sessions.find(
-                    (item) => item.dayIndex === dayIndex,
-                  );
-
-                  return (
-                    <div
-                      key={`${row.time}-${dayIndex}`}
-                      className={cn(
-                        "p-1.5",
-                        dayIndex < days.length - 1 && "border-r border-border",
-                        day.isToday && "bg-surface-subtle/50",
-                      )}
-                    >
-                      {session && <SessionCard session={session} />}
-                    </div>
-                  );
-                })}
+          {hours.map((hour) => (
+            <div key={hour} className="grid grid-cols-8 min-h-[84px]">
+              <div className="p-2 text-mono-sm font-mono text-text-secondary border-r border-border tabular-nums">
+                {hour}:00
               </div>
-            );
-          })}
+              {weekDates.map((date, dayIndex) => {
+                const isToday = Boolean(todayDate) && date === todayDate;
+                const cellSessions = sessions.filter(
+                  (item) =>
+                    item.date === date && item.startTime.slice(0, 2) === hour,
+                );
+
+                return (
+                  <div
+                    key={`${hour}-${date}`}
+                    className={cn(
+                      "p-1.5 flex flex-col gap-1.5 group",
+                      dayIndex < weekDates.length - 1 &&
+                        "border-r border-border",
+                      isToday && "bg-surface-subtle/50",
+                    )}
+                  >
+                    {cellSessions.map((session) => {
+                      const courseTitle = session.courseId
+                        ? resolveCourseTitle(session.courseId)
+                        : undefined;
+                      const courseLabel = courseTitle
+                        ? courseTitle
+                        : session.courseId
+                          ? "Course removed"
+                          : "No course";
+
+                      return (
+                        <SessionCard
+                          key={session.id}
+                          session={session}
+                          courseLabel={courseLabel}
+                          onClick={() => onSelectSession(session)}
+                        />
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => onEmptySlotClick(date, `${hour}:00`)}
+                      aria-label={`Schedule session on ${date} at ${hour}:00`}
+                      className="flex-1 min-h-[20px] rounded text-label-sm text-text-muted opacity-0 hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-subtle transition-opacity duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
     </div>

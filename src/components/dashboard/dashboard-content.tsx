@@ -6,15 +6,16 @@ import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { AI_RECOMMENDATION, UPCOMING_DEADLINES } from "@/data/mock/dashboard";
-import {
-  WEEKLY_RANGE_LABEL,
-  WEEKLY_SCHEDULE_DAYS,
-  WEEKLY_SESSIONS,
-} from "@/data/mock/schedule";
-import { TODAY_ISO_DATE } from "@/data/mock/tasks";
 import { useCourses } from "@/hooks/use-courses";
+import { useStudySessions } from "@/hooks/use-study-sessions";
 import { useTasks } from "@/hooks/use-tasks";
-import { formatShortDateBadge } from "@/lib/date";
+import {
+  formatShortDateBadge,
+  formatWeekRangeLabel,
+  getDurationMinutes,
+  getLocalWeekDates,
+} from "@/lib/date";
+import { getSessionsForDate, getSessionsForWeek } from "@/lib/study-session-service";
 import { isTaskToday } from "@/lib/task-service";
 import type { DashboardStat } from "@/types";
 import { AiRecommendationCard } from "./ai-recommendation-card";
@@ -24,6 +25,12 @@ import { TodaysTasksCard } from "./todays-tasks-card";
 import { UpcomingDeadlinesCard } from "./upcoming-deadlines-card";
 import { WeeklyScheduleCard } from "./weekly-schedule-card";
 
+function formatTargetDuration(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  return `${hours}h ${String(mins).padStart(2, "0")}m`;
+}
+
 export function DashboardContent() {
   const { courses, summary: courseSummary, getCourse } = useCourses();
   const {
@@ -32,7 +39,39 @@ export function DashboardContent() {
     todayDate,
     toggleTaskCompletion,
   } = useTasks();
-  const dateBadge = todayDate ? formatShortDateBadge(todayDate) : undefined;
+  const { sessions, todayDate: sessionTodayDate } = useStudySessions();
+  const activeToday = todayDate || sessionTodayDate;
+  const dateBadge = activeToday ? formatShortDateBadge(activeToday) : undefined;
+
+  const weekDates = useMemo(
+    () => (activeToday ? getLocalWeekDates(activeToday) : []),
+    [activeToday],
+  );
+  const weekRangeLabel = useMemo(
+    () => formatWeekRangeLabel(weekDates),
+    [weekDates],
+  );
+  const weekSessions = useMemo(
+    () => getSessionsForWeek(sessions, weekDates),
+    [sessions, weekDates],
+  );
+  const todaysPlannedMinutes = useMemo(() => {
+    if (!activeToday) return 0;
+    return getSessionsForDate(sessions, activeToday)
+      .filter((session) => session.status !== "Cancelled")
+      .reduce(
+        (sum, session) =>
+          sum + getDurationMinutes(session.startTime, session.endTime),
+        0,
+      );
+  }, [sessions, activeToday]);
+  const upcomingScheduledSessions = useMemo(() => {
+    if (!activeToday) return [];
+    return sessions.filter(
+      (session) =>
+        session.status === "Scheduled" && session.date > activeToday,
+    );
+  }, [sessions, activeToday]);
 
   const stats: DashboardStat[] = useMemo(
     () => [
@@ -60,12 +99,12 @@ export function DashboardContent() {
       {
         id: "todays-target",
         label: "Today's Target",
-        value: "3h 00m",
+        value: activeToday ? formatTargetDuration(todaysPlannedMinutes) : "—",
         description: "Planned study duration",
         icon: "calendar",
       },
     ],
-    [courseSummary],
+    [courseSummary, activeToday, todaysPlannedMinutes],
   );
 
   const todaysTasks = useMemo(
@@ -136,10 +175,12 @@ export function DashboardContent() {
           resolveCourseTitle={(id) => getCourse(id)?.title}
         />
         <WeeklyScheduleCard
-          rangeLabel={WEEKLY_RANGE_LABEL}
-          days={WEEKLY_SCHEDULE_DAYS}
-          sessions={WEEKLY_SESSIONS}
-          initialSelectedDate={TODAY_ISO_DATE}
+          rangeLabel={weekRangeLabel}
+          weekDates={weekDates}
+          todayDate={activeToday}
+          sessions={weekSessions}
+          upcomingSessions={upcomingScheduledSessions}
+          resolveCourseTitle={(id) => getCourse(id)?.title}
         />
       </section>
 

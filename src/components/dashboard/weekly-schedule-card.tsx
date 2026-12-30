@@ -2,37 +2,57 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatMinutes } from "@/lib/date";
+import {
+  formatMinutes,
+  formatShortDateBadge,
+  formatShortWeekday,
+  getDurationMinutes,
+  parseLocalDate,
+} from "@/lib/date";
+import { getSessionsForDate } from "@/lib/study-session-service";
 import { cn } from "@/lib/utils";
-import type { ScheduleDay, ScheduleSession } from "@/types";
+import type { StudySessionRecord } from "@/types/study-session";
 
 interface WeeklyScheduleCardProps {
   rangeLabel: string;
-  days: ScheduleDay[];
-  sessions: ScheduleSession[];
-  initialSelectedDate: string;
+  weekDates: string[];
+  todayDate: string;
+  sessions: StudySessionRecord[];
+  upcomingSessions: StudySessionRecord[];
+  resolveCourseTitle: (courseId: string) => string | undefined;
 }
 
 export function WeeklyScheduleCard({
   rangeLabel,
-  days,
+  weekDates,
+  todayDate,
   sessions,
-  initialSelectedDate,
+  upcomingSessions,
+  resolveCourseTitle,
 }: WeeklyScheduleCardProps) {
-  const [selectedDate, setSelectedDate] = useState(initialSelectedDate);
+  const [selectedDateOverride, setSelectedDateOverride] = useState<
+    string | null
+  >(null);
 
-  const visibleSessions = sessions.filter(
-    (session) => session.date === selectedDate,
-  );
+  const selectedDate =
+    selectedDateOverride && weekDates.includes(selectedDateOverride)
+      ? selectedDateOverride
+      : todayDate;
+
+  const visibleSessions = selectedDate
+    ? getSessionsForDate(sessions, selectedDate)
+    : [];
 
   return (
     <Card className="lg:col-span-5">
       <CardHeader className="items-start">
         <div className="flex flex-col">
           <CardTitle>Weekly Schedule</CardTitle>
-          <span className="text-body-sm text-text-secondary">{rangeLabel}</span>
+          <span className="text-body-sm text-text-secondary">
+            {rangeLabel || "Loading week..."}
+          </span>
         </div>
         <Link
           href="/calendar"
@@ -49,15 +69,23 @@ export function WeeklyScheduleCard({
         aria-label="Select day of week"
         className="grid grid-cols-7 gap-1.5 text-center"
       >
-        {days.map((day) => {
-          const isSelected = day.date === selectedDate;
+        {weekDates.map((date) => {
+          const isSelected = date === selectedDate;
+          const isPast = Boolean(todayDate) && date < todayDate;
+          const daySessions = sessions.filter(
+            (item) => item.date === date && item.status !== "Cancelled",
+          );
+          const hasSessions = daySessions.length > 0;
+          const dayLetter = formatShortWeekday(date).slice(0, 1);
+          const dayNumber = parseLocalDate(date).getDate();
+
           return (
             <button
-              key={day.date}
+              key={date}
               type="button"
-              onClick={() => setSelectedDate(day.date)}
+              onClick={() => setSelectedDateOverride(date)}
               aria-pressed={isSelected}
-              aria-label={`${day.dayLetter} ${day.dayNumber}`}
+              aria-label={`${formatShortWeekday(date)} ${dayNumber}`}
               className={cn(
                 "flex flex-col items-center gap-1 py-2 rounded transition-colors duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer",
                 isSelected
@@ -71,7 +99,7 @@ export function WeeklyScheduleCard({
                   isSelected ? "text-on-primary" : "text-text-secondary",
                 )}
               >
-                {day.dayLetter}
+                {dayLetter}
               </span>
               <span
                 className={cn(
@@ -79,17 +107,17 @@ export function WeeklyScheduleCard({
                   isSelected ? "text-on-primary" : "text-on-surface",
                 )}
               >
-                {day.dayNumber}
+                {dayNumber}
               </span>
               <span
                 aria-hidden="true"
                 className={cn(
                   "w-1 h-1 rounded-full",
-                  !day.hasSessions
+                  !hasSessions
                     ? "bg-transparent"
                     : isSelected
                       ? "bg-on-primary"
-                      : day.isPast
+                      : isPast
                         ? "bg-text-secondary"
                         : "bg-border-strong",
                 )}
@@ -102,62 +130,98 @@ export function WeeklyScheduleCard({
       {/* Sessions for Selected Day */}
       <div className="flex flex-col gap-2.5 pt-2 border-t border-border">
         {visibleSessions.length > 0 ? (
-          visibleSessions.map((session) => (
-            <div
-              key={session.id}
-              className={cn(
-                "flex items-center justify-between gap-3 p-2.5 rounded border",
-                session.highlighted
-                  ? "bg-surface-subtle border-border"
-                  : "bg-surface border-border",
-              )}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span
-                  className={cn(
-                    "text-mono-sm font-mono tabular-nums shrink-0",
-                    session.highlighted
-                      ? "text-secondary"
-                      : "text-text-secondary",
-                  )}
-                >
-                  {session.startTime}
-                </span>
-                <div className="flex flex-col min-w-0">
-                  <span
-                    className={cn(
-                      "text-label-md truncate",
-                      session.highlighted
-                        ? "text-on-surface-subtle"
-                        : "text-on-surface",
-                    )}
-                  >
-                    {session.title}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-body-sm truncate",
-                      session.highlighted
-                        ? "text-secondary"
-                        : "text-text-secondary",
-                    )}
-                  >
-                    {session.courseTitle}
-                  </span>
-                </div>
-              </div>
-              <span
+          visibleSessions.map((session, index) => {
+            const isCompleted = session.status === "Completed";
+            const isCancelled = session.status === "Cancelled";
+            const isNextScheduled =
+              index ===
+              visibleSessions.findIndex((item) => item.status === "Scheduled");
+            const courseTitle = session.courseId
+              ? resolveCourseTitle(session.courseId)
+              : undefined;
+            const courseLabel = courseTitle
+              ? courseTitle
+              : session.courseId
+                ? "Course removed"
+                : "No course";
+            const duration = getDurationMinutes(
+              session.startTime,
+              session.endTime,
+            );
+
+            return (
+              <div
+                key={session.id}
                 className={cn(
-                  "text-label-sm tabular-nums shrink-0",
-                  session.highlighted
-                    ? "text-secondary"
-                    : "text-text-secondary",
+                  "flex items-center justify-between gap-3 p-2.5 rounded border",
+                  isNextScheduled
+                    ? "bg-surface-subtle border-border"
+                    : isCancelled
+                      ? "bg-surface border-dashed border-border-strong"
+                      : "bg-surface border-border",
                 )}
               >
-                {formatMinutes(session.durationMinutes)}
-              </span>
-            </div>
-          ))
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={cn(
+                      "text-mono-sm font-mono tabular-nums shrink-0",
+                      isCancelled
+                        ? "text-text-muted line-through"
+                        : isNextScheduled
+                          ? "text-secondary"
+                          : "text-text-secondary",
+                    )}
+                  >
+                    {session.startTime}
+                  </span>
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={cn(
+                          "text-label-md truncate",
+                          isCancelled
+                            ? "text-text-secondary line-through"
+                            : isNextScheduled
+                              ? "text-on-surface-subtle"
+                              : "text-on-surface",
+                        )}
+                      >
+                        {session.title}
+                      </span>
+                      {isCompleted && (
+                        <Check
+                          className="w-3 h-3 text-text-secondary shrink-0 stroke-[2]"
+                          aria-label="Completed"
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={cn(
+                        "text-body-sm truncate",
+                        isNextScheduled
+                          ? "text-secondary"
+                          : "text-text-secondary",
+                      )}
+                    >
+                      {courseLabel}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={cn(
+                    "text-label-sm tabular-nums shrink-0",
+                    isCancelled
+                      ? "text-text-muted"
+                      : isNextScheduled
+                        ? "text-secondary"
+                        : "text-text-secondary",
+                  )}
+                >
+                  {isCancelled ? "Cancelled" : formatMinutes(duration)}
+                </span>
+              </div>
+            );
+          })
         ) : (
           <div className="p-4 rounded bg-surface-subtle border border-border text-center">
             <p className="text-body-sm text-text-secondary">
@@ -166,6 +230,44 @@ export function WeeklyScheduleCard({
           </div>
         )}
       </div>
+
+      {/* Upcoming Scheduled Preview */}
+      {upcomingSessions.length > 0 && (
+        <div className="flex flex-col gap-2 pt-3 border-t border-border">
+          <span className="text-label-sm text-text-secondary">
+            Upcoming Scheduled
+          </span>
+          {upcomingSessions.slice(0, 2).map((session) => {
+            const courseTitle = session.courseId
+              ? resolveCourseTitle(session.courseId)
+              : undefined;
+            const courseLabel = courseTitle
+              ? courseTitle
+              : session.courseId
+                ? "Course removed"
+                : "No course";
+
+            return (
+              <div
+                key={`upcoming-${session.id}`}
+                className="flex items-center justify-between gap-2 text-body-sm"
+              >
+                <div className="flex flex-col min-w-0">
+                  <span className="text-label-sm text-on-surface truncate">
+                    {session.title}
+                  </span>
+                  <span className="text-text-secondary truncate">
+                    {courseLabel}
+                  </span>
+                </div>
+                <span className="text-label-sm text-text-secondary tabular-nums shrink-0">
+                  {formatShortDateBadge(session.date)} · {session.startTime}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </Card>
   );
 }
