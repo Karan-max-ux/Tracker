@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   Layers,
   Plus,
   Trash2,
@@ -202,8 +203,25 @@ export function CourseModuleList({
                       </label>
 
                       <div className="flex items-center gap-2 shrink-0">
+                        {lesson.sourceUrl && (
+                          <a
+                            href={lesson.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${lesson.title} video`}
+                            title="Open video"
+                            className="p-1 rounded text-text-secondary hover:text-on-surface hover:bg-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <ExternalLink
+                              className="w-3.5 h-3.5 stroke-[1.75]"
+                              aria-hidden="true"
+                            />
+                          </a>
+                        )}
                         <span className="text-label-sm text-text-secondary tabular-nums">
-                          {formatDurationLabel(lesson.duration)}
+                          {lesson.durationKnown === false
+                            ? "Duration unknown"
+                            : formatDurationLabel(lesson.duration)}
                         </span>
                         <button
                           type="button"

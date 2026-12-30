@@ -97,17 +97,30 @@ export function isValidCourseUrl(value: string): boolean {
 export function calculateModuleStats(mod: ModuleRecord) {
   const totalLessons = mod.lessons.length;
   const completedLessons = mod.lessons.filter((l) => l.completed).length;
-  const totalMinutes = mod.lessons.reduce((sum, l) => sum + l.duration, 0);
+  const unknownDurationCount = mod.lessons.filter(
+    (l) => l.durationKnown === false,
+  ).length;
+  const totalMinutes = mod.lessons.reduce(
+    (sum, l) => sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+    0,
+  );
   const completedMinutes = mod.lessons
     .filter((l) => l.completed)
-    .reduce((sum, l) => sum + l.duration, 0);
+    .reduce(
+      (sum, l) => sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+      0,
+    );
 
   return {
     totalLessons,
     completedLessons,
+    unknownDurationCount,
     totalMinutes,
     completedMinutes,
-    durationLabel: formatDurationLabel(totalMinutes),
+    durationLabel:
+      unknownDurationCount === totalLessons && totalLessons > 0
+        ? "Duration unknown"
+        : formatDurationLabel(totalMinutes),
   };
 }
 
@@ -120,12 +133,18 @@ export function calculateCourseStats(
   const totalLessons = allLessons.length;
   const completedLessons = allLessons.filter((l) => l.completed).length;
 
-  const lessonDurationSum = allLessons.reduce((sum, l) => sum + l.duration, 0);
+  const lessonDurationSum = allLessons.reduce(
+    (sum, l) => sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+    0,
+  );
   const totalDuration =
     totalLessons > 0 ? lessonDurationSum : Math.max(0, fallbackTotalDuration);
   const completedDuration = allLessons
     .filter((l) => l.completed)
-    .reduce((sum, l) => sum + l.duration, 0);
+    .reduce(
+      (sum, l) => sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+      0,
+    );
   const remainingDuration = Math.max(0, totalDuration - completedDuration);
 
   const progress =
@@ -385,21 +404,40 @@ export function createCourseRecord(
       defaultOpen: modIndex === 0,
       lessons: (mod.lessons ?? [])
         .filter((lesson) => lesson.title.trim() !== "")
-        .map((lesson) => ({
-          id: createEntityId("les"),
-          title: lesson.title.trim(),
-          duration: Math.max(1, Math.round(lesson.duration || 30)),
-          type: lesson.type ?? "Video",
-          completed: false,
-          completedAt: null,
-          statusLabel: "Not started",
-        })),
+        .map((lesson) => {
+          const isUnknownDuration = lesson.durationKnown === false;
+          const record: LessonRecord = {
+            id: createEntityId("les"),
+            title: lesson.title.trim(),
+            duration: isUnknownDuration
+              ? 0
+              : Math.max(1, Math.round(lesson.duration || 30)),
+            type: lesson.type ?? "Video",
+            completed: false,
+            completedAt: null,
+            statusLabel: "Not started",
+          };
+          if (isUnknownDuration) {
+            record.durationKnown = false;
+          }
+          if (lesson.externalId?.trim()) {
+            record.externalId = lesson.externalId.trim();
+          }
+          if (lesson.sourceUrl?.trim() && isValidCourseUrl(lesson.sourceUrl)) {
+            record.sourceUrl = lesson.sourceUrl.trim();
+          }
+          return record;
+        }),
     }));
 
   const estimatedMinutes = Math.max(
     0,
     Math.round((input.estimatedHours ?? 0) * 60),
   );
+  const safeThumbnail =
+    input.thumbnail?.trim() && isValidCourseUrl(input.thumbnail)
+      ? input.thumbnail.trim()
+      : "";
 
   const baseCourse: CourseRecord = {
     id,
@@ -409,7 +447,7 @@ export function createCourseRecord(
     category: input.category?.trim() || "General",
     platform: input.platform,
     courseUrl: input.courseUrl?.trim() || "",
-    thumbnail: "",
+    thumbnail: safeThumbnail,
     instructor: input.instructor?.trim() || "Self-paced",
     totalDuration: estimatedMinutes,
     completedDuration: 0,

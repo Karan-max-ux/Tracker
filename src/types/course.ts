@@ -11,7 +11,10 @@ import type {
 export interface LessonRecord {
   id: string;
   title: string;
-  duration: number; // minutes
+  duration: number; // minutes (0 when durationKnown is false)
+  durationKnown?: boolean; // undefined or true means duration is known; false preserves unknown duration
+  externalId?: string; // e.g. YouTube video ID
+  sourceUrl?: string; // e.g. https://www.youtube.com/watch?v=...
   completed: boolean;
   completedAt: string | null; // ISO timestamp
   type: LessonType;
@@ -52,7 +55,10 @@ export interface CourseRecord {
 
 export interface CreateLessonInput {
   title: string;
-  duration: number; // minutes
+  duration: number; // minutes (ignored/0 when durationKnown is false)
+  durationKnown?: boolean;
+  externalId?: string;
+  sourceUrl?: string;
   type?: LessonType;
 }
 
@@ -66,6 +72,7 @@ export interface CreateCourseInput {
   description: string;
   platform: CoursePlatform;
   courseUrl?: string;
+  thumbnail?: string;
   instructor?: string;
   category?: string;
   estimatedHours?: number;
