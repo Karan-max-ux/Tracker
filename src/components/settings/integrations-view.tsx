@@ -6,6 +6,7 @@ import {
   AlertCircle,
   BookMarked,
   Calendar,
+  Code2,
   Globe,
   GraduationCap,
   Info,
@@ -31,6 +32,7 @@ const INTEGRATION_ICON_MAP: Record<
   React.ComponentType<{ className?: string }>
 > = {
   "play-square": PlaySquare,
+  "code-2": Code2,
   "graduation-cap": GraduationCap,
   "book-marked": BookMarked,
   calendar: Calendar,
@@ -130,7 +132,9 @@ export function IntegrationsView() {
           const isAvailable = integration.defaultStatus === "available";
           const isRequiresBackend =
             integration.defaultStatus === "requires-backend";
-          const isManualOnly = integration.defaultStatus === "manual-only";
+          const isManualOnly =
+            integration.defaultStatus === "manual-only" ||
+            integration.defaultStatus === "manual-import-available";
 
           return (
             <article
@@ -138,7 +142,7 @@ export function IntegrationsView() {
               className="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded bg-surface-subtle border border-border flex items-center justify-center shrink-0">
                       <Icon
@@ -252,6 +256,7 @@ export function IntegrationsView() {
               className="w-full"
             >
               <option value="YouTube">YouTube</option>
+              <option value="Apna College">Apna College</option>
               <option value="Udemy">Udemy</option>
               <option value="Coursera">Coursera</option>
               <option value="Other">Other</option>

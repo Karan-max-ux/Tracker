@@ -13,6 +13,7 @@ export const INTEGRATIONS_STORAGE_KEY = "coursetrack:integrations:v1";
 
 const VALID_IMPORT_PLATFORMS = new Set<CoursePlatform>([
   "YouTube",
+  "Apna College",
   "Udemy",
   "Coursera",
   "Other",

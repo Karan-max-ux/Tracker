@@ -10,6 +10,7 @@ import type { CoursePlatform, LessonType } from "./index";
 
 export type IntegrationProvider =
   | "youtube"
+  | "apna-college"
   | "udemy"
   | "coursera"
   | "google-calendar"
@@ -24,11 +25,13 @@ export type IntegrationStatus =
   | "not-configured"
   | "not-connected"
   | "manual-only"
+  | "manual-import-available"
   | "requires-backend"
   | "error";
 
 export type IntegrationIconName =
   | "play-square"
+  | "code-2"
   | "graduation-cap"
   | "book-marked"
   | "calendar"
@@ -113,6 +116,7 @@ export type DetectedResourceKind =
   | "youtube-playlist"
   | "youtube-short"
   | "youtube-education"
+  | "apna-college-course"
   | "udemy-course"
   | "coursera-course"
   | "coursera-specialization"
@@ -131,6 +135,8 @@ export interface DetectedPlatformUrl {
   youtubeVideoId?: string;
   youtubePlaylistId?: string;
   courseSlug?: string;
+  externalUnitId?: string;
+  suggestedTitle?: string;
   warnings: string[];
 }
 
@@ -155,7 +161,11 @@ export interface DuplicateCourseMatch {
   courseTitle: string;
   platform: CoursePlatform;
   matchedUrl: string;
-  reason: "canonical-url" | "youtube-video-id" | "youtube-playlist-id";
+  reason:
+    | "canonical-url"
+    | "youtube-video-id"
+    | "youtube-playlist-id"
+    | "apna-college-course-id";
 }
 
 /**

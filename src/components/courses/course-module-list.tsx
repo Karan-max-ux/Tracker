@@ -47,8 +47,9 @@ export function CourseModuleList({
     null,
   );
   const [newLessonTitle, setNewLessonTitle] = useState("");
-  const [newLessonDuration, setNewLessonDuration] = useState("30");
+  const [newLessonDuration, setNewLessonDuration] = useState("");
   const [newLessonType, setNewLessonType] = useState<LessonType>("Video");
+  const [newLessonSourceUrl, setNewLessonSourceUrl] = useState("");
 
   function toggleModule(id: string) {
     setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -68,14 +69,20 @@ export function CourseModuleList({
   ) {
     event.preventDefault();
     if (!newLessonTitle.trim()) return;
+    const rawDuration = newLessonDuration.trim();
+    const parsedDuration = rawDuration ? Number(rawDuration) : NaN;
+    const durationKnown = Number.isFinite(parsedDuration) && parsedDuration > 0;
     onAddLesson(moduleId, {
       title: newLessonTitle,
-      duration: Math.max(1, Number(newLessonDuration) || 30),
+      duration: durationKnown ? Math.max(1, Math.round(parsedDuration)) : 0,
+      durationKnown,
       type: newLessonType,
+      sourceUrl: newLessonSourceUrl.trim() || undefined,
     });
     setNewLessonTitle("");
-    setNewLessonDuration("30");
+    setNewLessonDuration("");
     setNewLessonType("Video");
+    setNewLessonSourceUrl("");
     setAddingLessonModId(null);
     setOpenIds((prev) => ({ ...prev, [moduleId]: true }));
   }
@@ -244,56 +251,68 @@ export function CourseModuleList({
                   {isAddingLesson ? (
                     <form
                       onSubmit={(event) => handleCreateLesson(event, mod.id)}
-                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                      className="flex flex-col gap-2"
                     >
-                      <Input
-                        type="text"
-                        value={newLessonTitle}
-                        onChange={(event) =>
-                          setNewLessonTitle(event.target.value)
-                        }
-                        placeholder="Lesson title"
-                        aria-label="New lesson title"
-                        required
-                        className="flex-1 bg-surface py-1.5"
-                      />
-                      <Input
-                        type="number"
-                        min={1}
-                        value={newLessonDuration}
-                        onChange={(event) =>
-                          setNewLessonDuration(event.target.value)
-                        }
-                        placeholder="min"
-                        aria-label="New lesson duration in minutes"
-                        className="sm:w-20 bg-surface py-1.5 tabular-nums"
-                      />
-                      <Select
-                        value={newLessonType}
-                        onChange={(event) =>
-                          setNewLessonType(event.target.value as LessonType)
-                        }
-                        aria-label="New lesson type"
-                        className="py-1.5 text-body-sm"
-                      >
-                        <option value="Video">Video</option>
-                        <option value="Exercise">Exercise</option>
-                        <option value="Project">Project</option>
-                        <option value="Reading">Reading</option>
-                      </Select>
-                      <div className="flex items-center gap-2">
-                        <Button type="submit" size="sm">
-                          Add
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setAddingLessonModId(null)}
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <Input
+                          type="text"
+                          value={newLessonTitle}
+                          onChange={(event) =>
+                            setNewLessonTitle(event.target.value)
+                          }
+                          placeholder="Lesson title"
+                          aria-label="New lesson title"
+                          required
+                          className="flex-1 bg-surface py-1.5"
+                        />
+                        <Input
+                          type="number"
+                          min={1}
+                          value={newLessonDuration}
+                          onChange={(event) =>
+                            setNewLessonDuration(event.target.value)
+                          }
+                          placeholder="min (opt)"
+                          aria-label="New lesson duration in minutes (optional)"
+                          className="sm:w-24 bg-surface py-1.5 tabular-nums"
+                        />
+                        <Select
+                          value={newLessonType}
+                          onChange={(event) =>
+                            setNewLessonType(event.target.value as LessonType)
+                          }
+                          aria-label="New lesson type"
+                          className="py-1.5 text-body-sm"
                         >
-                          Cancel
-                        </Button>
+                          <option value="Video">Video</option>
+                          <option value="Exercise">Exercise</option>
+                          <option value="Project">Project</option>
+                          <option value="Reading">Reading</option>
+                        </Select>
+                        <div className="flex items-center gap-2">
+                          <Button type="submit" size="sm">
+                            Add
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setAddingLessonModId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
                       </div>
+                      <Input
+                        type="url"
+                        value={newLessonSourceUrl}
+                        onChange={(event) =>
+                          setNewLessonSourceUrl(event.target.value)
+                        }
+                        placeholder="Lesson source URL (optional, https://...)"
+                        aria-label="New lesson source URL (optional)"
+                        className="bg-surface py-1.5 text-body-sm"
+                      />
                     </form>
                   ) : (
                     <button
@@ -301,7 +320,8 @@ export function CourseModuleList({
                       onClick={() => {
                         setAddingLessonModId(mod.id);
                         setNewLessonTitle("");
-                        setNewLessonDuration("30");
+                        setNewLessonDuration("");
+                        setNewLessonSourceUrl("");
                       }}
                       className="inline-flex items-center gap-1.5 text-label-sm text-text-secondary hover:text-on-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm cursor-pointer"
                     >

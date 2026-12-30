@@ -6,6 +6,7 @@ import {
   BookMarked,
   Calendar,
   Check,
+  Code2,
   Globe,
   GraduationCap,
   Info,
@@ -25,6 +26,7 @@ const ICON_MAP: Record<
   React.ComponentType<{ className?: string }>
 > = {
   "play-square": PlaySquare,
+  "code-2": Code2,
   "graduation-cap": GraduationCap,
   "book-marked": BookMarked,
   calendar: Calendar,

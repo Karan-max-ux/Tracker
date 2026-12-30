@@ -8,11 +8,12 @@ import {
 } from "@/lib/integrations/registry";
 
 describe("integration provider registry", () => {
-  it("registers all five expected providers with unique IDs", () => {
+  it("registers all six expected providers with unique IDs", () => {
     const all = getAllIntegrations();
-    expect(all).toHaveLength(5);
+    expect(all).toHaveLength(6);
     expect(all.map((item) => item.id)).toEqual([
       "youtube",
+      "apna-college",
       "udemy",
       "coursera",
       "google-calendar",
@@ -83,10 +84,29 @@ describe("integration provider registry", () => {
     );
   });
 
+  it("defines Apna College with honest manual-import capabilities and no account sync", () => {
+    const apna = getIntegrationDefinition("apna-college");
+    expect(apna.name).toBe("Apna College");
+    expect(apna.defaultStatus).toBe("manual-import-available");
+    expect(apna.statusLabel).toBe("Manual import available");
+    expect(apna.coursePlatform).toBe("Apna College");
+    expect(apna.capabilities.supportsPublicUrlImport).toBe(false);
+    expect(apna.capabilities.supportsPlaylistImport).toBe(false);
+    expect(apna.capabilities.supportsLessonDurations).toBe(false);
+    expect(apna.capabilities.supportsOAuthConnection).toBe(false);
+    expect(apna.capabilities.supportsProgressSync).toBe(false);
+    expect(apna.capabilities.supportsManualCourseCreation).toBe(true);
+    expect(apna.capabilities.supportsSyllabusPaste).toBe(true);
+    expect(apna.manualFallbackHref).toBe(
+      "/courses/new?mode=url&platform=Apna+College",
+    );
+  });
+
   it("filters course-import providers excluding Google Calendar", () => {
     const importers = getCourseImportIntegrations();
     expect(importers.map((item) => item.id)).toEqual([
       "youtube",
+      "apna-college",
       "udemy",
       "coursera",
       "other",

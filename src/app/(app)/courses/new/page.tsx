@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 const VALID_MODES = new Set(["url", "upload", "syllabus", "manual"]);
 const VALID_PLATFORMS = new Set<CoursePlatform>([
   "YouTube",
+  "Apna College",
   "Udemy",
   "Coursera",
   "Other",

@@ -17,6 +17,7 @@ interface DraftLesson {
   title: string;
   duration: string;
   type: LessonType;
+  sourceUrl: string;
 }
 
 interface DraftModule {
@@ -42,6 +43,7 @@ export interface ManualCourseHandoff {
   version: number;
   courseUrl: string;
   platform: CoursePlatform;
+  suggestedTitle?: string;
 }
 
 interface ManualCourseFormProps {
@@ -77,13 +79,19 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
   if (handoff && handoff.version !== appliedHandoffVersion) {
     setAppliedHandoffVersion(handoff.version);
     setPlatform(handoff.platform);
+    if (handoff.suggestedTitle && !title.trim()) {
+      setTitle(handoff.suggestedTitle);
+      if (errors.title) {
+        setErrors((prev) => ({ ...prev, title: undefined }));
+      }
+    }
     if (handoff.courseUrl) {
       setCourseUrl(handoff.courseUrl);
       if (errors.courseUrl) {
         setErrors((prev) => ({ ...prev, courseUrl: undefined }));
       }
       setHandoffNotice(
-        `Prefilled ${handoff.platform} URL from URL detection. Complete the course details below.`,
+        `Prefilled ${handoff.platform} URL${handoff.suggestedTitle && !title.trim() ? ` and title "${handoff.suggestedTitle}"` : ""} from URL detection. Complete the course details below.`,
       );
     }
   }
@@ -120,8 +128,9 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
                 {
                   id: nextDraftId("draft-les"),
                   title: "",
-                  duration: "30",
+                  duration: "",
                   type: "Video",
+                  sourceUrl: "",
                 },
               ],
             }
@@ -211,11 +220,25 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
           title: mod.title.trim(),
           lessons: mod.lessons
             .filter((lesson) => lesson.title.trim() !== "")
-            .map((lesson) => ({
-              title: lesson.title.trim(),
-              duration: Math.max(1, Number(lesson.duration) || 30),
-              type: lesson.type,
-            })),
+            .map((lesson) => {
+              const rawDuration = lesson.duration.trim();
+              const parsedDuration = rawDuration ? Number(rawDuration) : NaN;
+              const durationKnown =
+                Number.isFinite(parsedDuration) && parsedDuration > 0;
+              const trimmedSourceUrl = lesson.sourceUrl.trim();
+              return {
+                title: lesson.title.trim(),
+                duration: durationKnown
+                  ? Math.max(1, Math.round(parsedDuration))
+                  : 0,
+                durationKnown,
+                type: lesson.type,
+                sourceUrl:
+                  trimmedSourceUrl && isValidCourseUrl(trimmedSourceUrl)
+                    ? trimmedSourceUrl
+                    : undefined,
+              };
+            }),
         })),
     });
 
@@ -321,6 +344,7 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
             className="w-full"
           >
             <option value="YouTube">YouTube</option>
+            <option value="Apna College">Apna College</option>
             <option value="Udemy">Udemy</option>
             <option value="Coursera">Coursera</option>
             <option value="Other">Other</option>
@@ -509,8 +533,8 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
                                 duration: event.target.value,
                               })
                             }
-                            placeholder="min"
-                            aria-label={`Lesson ${lessonIndex + 1} duration in minutes`}
+                            placeholder="min (opt)"
+                            aria-label={`Lesson ${lessonIndex + 1} duration in minutes (optional)`}
                             className="sm:col-span-2 bg-surface py-1.5 tabular-nums"
                           />
                           <Select
@@ -541,6 +565,18 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
                               aria-hidden="true"
                             />
                           </Button>
+                          <Input
+                            type="url"
+                            value={lesson.sourceUrl}
+                            onChange={(event) =>
+                              updateLesson(mod.id, lesson.id, {
+                                sourceUrl: event.target.value,
+                              })
+                            }
+                            placeholder="Lesson source URL (optional, https://...)"
+                            aria-label={`Lesson ${lessonIndex + 1} source URL (optional)`}
+                            className="sm:col-span-11 bg-surface py-1.5 text-body-sm"
+                          />
                         </div>
                       ))}
                     </div>

@@ -51,6 +51,7 @@ interface ManualHandoff {
   version: number;
   courseUrl: string;
   platform: CoursePlatform;
+  suggestedTitle?: string;
 }
 
 interface PlaylistImportError {
@@ -211,8 +212,12 @@ export function AddCourseView({
     resetImportState();
     setHandoff((prev) => ({
       version: (prev?.version ?? 0) + 1,
-      courseUrl: checked.canonicalUrl,
+      courseUrl:
+        checked.provider === "apna-college"
+          ? checked.rawUrl
+          : checked.canonicalUrl,
       platform: checked.coursePlatform,
+      suggestedTitle: checked.suggestedTitle,
     }));
     setMode("manual");
   }
@@ -390,6 +395,7 @@ export function AddCourseView({
                   className="w-full"
                 >
                   <option value="YouTube">YouTube</option>
+                  <option value="Apna College">Apna College</option>
                   <option value="Udemy">Udemy</option>
                   <option value="Coursera">Coursera</option>
                   <option value="Other">Other</option>
@@ -602,7 +608,9 @@ export function AddCourseView({
                   {/* Extracted Identifiers */}
                   {(detection.youtubeVideoId ||
                     detection.youtubePlaylistId ||
-                    detection.courseSlug) && (
+                    detection.courseSlug ||
+                    detection.externalUnitId ||
+                    detection.suggestedTitle) && (
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-border text-body-sm">
                       {detection.youtubeVideoId && (
                         <div className="flex flex-col gap-0.5">
@@ -631,6 +639,26 @@ export function AddCourseView({
                           </dt>
                           <dd className="font-mono text-mono-sm text-on-surface">
                             {detection.courseSlug}
+                          </dd>
+                        </div>
+                      )}
+                      {detection.externalUnitId && (
+                        <div className="flex flex-col gap-0.5">
+                          <dt className="text-label-sm text-text-secondary">
+                            Unit ID (preserved in deep link)
+                          </dt>
+                          <dd className="font-mono text-mono-sm text-on-surface break-all">
+                            {detection.externalUnitId}
+                          </dd>
+                        </div>
+                      )}
+                      {detection.suggestedTitle && (
+                        <div className="flex flex-col gap-0.5">
+                          <dt className="text-label-sm text-text-secondary">
+                            Suggested Title
+                          </dt>
+                          <dd className="text-body-sm text-on-surface font-medium">
+                            {detection.suggestedTitle}
                           </dd>
                         </div>
                       )}
@@ -663,22 +691,26 @@ export function AddCourseView({
                         <span className="text-label-sm text-on-surface">
                           {isYouTubePlaylist
                             ? "Public playlist metadata import uses YouTube Data API v3"
-                            : detection.provider === "youtube"
-                              ? "Playlist import requires a youtube.com/playlist?list=... URL"
-                              : detection.provider === "udemy" ||
-                                  detection.provider === "coursera"
-                                ? `${detectedProviderDef.name} requires manual syllabus entry`
-                                : "Automatic metadata extraction is not available for arbitrary websites"}
+                            : detection.provider === "apna-college"
+                              ? "Apna College uses manual curriculum entry"
+                              : detection.provider === "youtube"
+                                ? "Playlist import requires a youtube.com/playlist?list=... URL"
+                                : detection.provider === "udemy" ||
+                                    detection.provider === "coursera"
+                                  ? `${detectedProviderDef.name} requires manual syllabus entry`
+                                  : "Automatic metadata extraction is not available for arbitrary websites"}
                         </span>
                         <span>
                           {isYouTubePlaylist
                             ? "Click Import Playlist to retrieve available video titles and durations into one editable module, or continue directly in Manual Entry if YOUTUBE_API_KEY is not configured. Watch completion is always tracked manually."
-                            : detection.provider === "youtube"
-                              ? "Single video links can be added through Manual Entry with this normalized URL prefilled."
-                              : detection.provider === "udemy" ||
-                                  detection.provider === "coursera"
-                                ? `${detectedProviderDef.name} does not provide an open consumer API for course syllabi or progress sync. Continue to Manual Entry to add your modules and lessons.`
-                                : "CourseTrack does not fetch arbitrary external pages. Continue to Manual Entry with this validated URL prefilled."}
+                            : detection.provider === "apna-college"
+                              ? "Automatic batch import, video durations, and progress synchronization are not available. CourseTrack never requests or stores Apna College passwords or session tokens. Continue to Manual Entry to prefill your course URL and build modules manually."
+                              : detection.provider === "youtube"
+                                ? "Single video links can be added through Manual Entry with this normalized URL prefilled."
+                                : detection.provider === "udemy" ||
+                                    detection.provider === "coursera"
+                                  ? `${detectedProviderDef.name} does not provide an open consumer API for course syllabi or progress sync. Continue to Manual Entry to add your modules and lessons.`
+                                  : "CourseTrack does not fetch arbitrary external pages. Continue to Manual Entry with this validated URL prefilled."}
                         </span>
                       </div>
                     </div>

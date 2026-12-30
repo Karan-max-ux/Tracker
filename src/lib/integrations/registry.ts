@@ -13,6 +13,7 @@ export const INTEGRATION_STATUS_LABELS: Record<IntegrationStatus, string> = {
   "not-configured": "Not configured",
   "not-connected": "Not connected",
   "manual-only": "Manual only",
+  "manual-import-available": "Manual import available",
   "requires-backend": "Requires backend",
   error: "Error",
 };
@@ -82,6 +83,75 @@ export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
     primaryActionLabel: "View Details",
     manualFallbackLabel: "Import URL",
     manualFallbackHref: "/courses/new?mode=url&platform=YouTube",
+  },
+  {
+    id: "apna-college",
+    name: "Apna College",
+    subtitle: "URL detection & manual entry",
+    description:
+      "Detects official Apna College batch URLs locally and checks for duplicates across unit deep links. Automatic account connection and batch import are not available; no Apna College password is requested or stored.",
+    category: "course-import",
+    defaultStatus: "manual-import-available",
+    statusLabel: INTEGRATION_STATUS_LABELS["manual-import-available"],
+    metaLabel: "URL detection · Manual entry",
+    icon: "code-2",
+    coursePlatform: "Apna College",
+    capabilities: {
+      supportsPublicUrlImport: false,
+      supportsPlaylistImport: false,
+      supportsLessonDurations: false,
+      supportsManualCourseCreation: true,
+      supportsSyllabusPaste: true,
+      supportsOAuthConnection: false,
+      supportsProgressSync: false,
+      supportsCalendarRead: false,
+      supportsCalendarWrite: false,
+    },
+    capabilitySummary: [
+      {
+        label: "URL detection & duplicate check",
+        detail:
+          "Recognizes official apnacollege.in/path-player?courseid=... URLs and prevents duplicate batch imports across unit IDs.",
+        supported: true,
+      },
+      {
+        label: "Manual curriculum entry",
+        detail:
+          "Add modules, lessons, optional source links, and optional durations directly inside CourseTrack.",
+        supported: true,
+      },
+      {
+        label: "Automatic batch import",
+        detail:
+          "Not available — Apna College does not provide a public learner API or OAuth flow.",
+        supported: false,
+      },
+      {
+        label: "Automatic video duration retrieval",
+        detail:
+          "Not available — unknown durations stay marked unknown and are never fabricated.",
+        supported: false,
+      },
+      {
+        label: "Automatic progress synchronization",
+        detail:
+          "Not available — mark lessons complete manually inside CourseTrack.",
+        supported: false,
+      },
+    ],
+    limitations: [
+      "Automatic account connection is not available; CourseTrack never requests or stores Apna College passwords, cookies, or session tokens.",
+      "CourseTrack does not scrape Apna College pages or call undocumented path-player endpoints.",
+      "Batch curriculum and progress must be tracked manually inside CourseTrack.",
+    ],
+    setupRequirements: [
+      "No account connection or API key is required for manual curriculum entry.",
+      "Paste an official Apna College course URL on Add Course to detect the batch slug and prefill Manual Entry.",
+    ],
+    targetPhase: "Phase 6G.2",
+    primaryActionLabel: "View Details",
+    manualFallbackLabel: "Add Course",
+    manualFallbackHref: "/courses/new?mode=url&platform=Apna+College",
   },
   {
     id: "udemy",

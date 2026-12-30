@@ -211,6 +211,7 @@ export function CoursesView() {
             className="text-label-md"
           >
             <option value="all">Platform: All</option>
+            <option value="Apna College">Apna College</option>
             <option value="Udemy">Udemy</option>
             <option value="Coursera">Coursera</option>
             <option value="YouTube">YouTube</option>

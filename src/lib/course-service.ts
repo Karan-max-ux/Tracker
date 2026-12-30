@@ -21,6 +21,7 @@ import type {
 export const COURSES_STORAGE_KEY = "coursetrack:courses:v1";
 
 const PLATFORM_ICON_MAP: Record<CoursePlatform, CourseIconName> = {
+  "Apna College": "code-2",
   Udemy: "code-2",
   Coursera: "globe",
   YouTube: "git-branch",
@@ -563,15 +564,27 @@ export function addLessonToModule(
   const trimmedTitle = input.title.trim();
   if (!trimmedTitle) return courses;
 
+  const isUnknownDuration = input.durationKnown === false;
   const newLesson: LessonRecord = {
     id: createEntityId("les"),
     title: trimmedTitle,
-    duration: Math.max(1, Math.round(input.duration || 30)),
+    duration: isUnknownDuration
+      ? 0
+      : Math.max(1, Math.round(input.duration || 30)),
     type: input.type ?? "Video",
     completed: false,
     completedAt: null,
     statusLabel: "Not started",
   };
+  if (isUnknownDuration) {
+    newLesson.durationKnown = false;
+  }
+  if (input.externalId?.trim()) {
+    newLesson.externalId = input.externalId.trim();
+  }
+  if (input.sourceUrl?.trim() && isValidCourseUrl(input.sourceUrl)) {
+    newLesson.sourceUrl = input.sourceUrl.trim();
+  }
 
   return courses.map((course) => {
     if (course.id !== courseId) return course;

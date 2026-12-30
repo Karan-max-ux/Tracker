@@ -25,12 +25,17 @@ const YOUTUBE_HOSTNAMES = new Set([
   "music.youtube.com",
 ]);
 const YOUTUBE_SHORT_HOSTNAMES = new Set(["youtu.be", "www.youtu.be"]);
+const APNA_COLLEGE_HOSTNAMES = new Set([
+  "apnacollege.in",
+  "www.apnacollege.in",
+]);
 const UDEMY_HOSTNAMES = new Set(["udemy.com", "www.udemy.com"]);
 const COURSERA_HOSTNAMES = new Set(["coursera.org", "www.coursera.org"]);
 
 const YOUTUBE_VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,20}$/;
 const YOUTUBE_PLAYLIST_ID_PATTERN = /^[A-Za-z0-9_-]{10,64}$/;
 const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
+const APNA_COLLEGE_COURSE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 
 const TRACKING_PARAM_NAMES = new Set([
   "si",
@@ -161,6 +166,118 @@ function detectYouTube(
     resourceLabel,
     youtubeVideoId: videoId,
     youtubePlaylistId: playlistId,
+    warnings,
+  };
+}
+
+function hasValidPercentEncoding(value: string): boolean {
+  try {
+    decodeURIComponent(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function formatApnaCollegeTitle(courseSlug: string): string {
+  const words = courseSlug
+    .split(/[-_]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (words.length === 0) return "Apna College Course";
+  return words
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function detectApnaCollege(
+  parsed: URL,
+  rawUrl: string,
+  hostname: string,
+): UrlDetectionResult {
+  const normalizedPath = parsed.pathname.replace(/\/+$/, "") || "/";
+  const warnings: string[] = [];
+
+  if (normalizedPath.toLowerCase() === "/path-player") {
+    const rawQuery = parsed.search.startsWith("?")
+      ? parsed.search.slice(1)
+      : parsed.search;
+    if (rawQuery && !hasValidPercentEncoding(rawQuery)) {
+      return {
+        valid: false,
+        rawUrl,
+        code: "INVALID_URL",
+        message: "URL contains invalid percent-encoding in query parameters.",
+      };
+    }
+
+    if (!parsed.searchParams.has("courseid")) {
+      return {
+        valid: false,
+        rawUrl,
+        code: "INVALID_URL",
+        message:
+          "Apna College path-player URL is missing the required courseid parameter.",
+      };
+    }
+
+    const rawCourseId = parsed.searchParams.get("courseid")?.trim() ?? "";
+    if (
+      !rawCourseId ||
+      rawCourseId.includes("..") ||
+      !APNA_COLLEGE_COURSE_ID_PATTERN.test(rawCourseId)
+    ) {
+      return {
+        valid: false,
+        rawUrl,
+        code: "INVALID_URL",
+        message: "Apna College courseid parameter is empty or invalid.",
+      };
+    }
+
+    const courseSlug = rawCourseId.toLowerCase();
+    const rawUnit = parsed.searchParams.get("unit")?.trim();
+    const externalUnitId =
+      rawUnit && rawUnit.length <= 128 ? rawUnit : undefined;
+    const canonicalUrl = `https://www.apnacollege.in/path-player?courseid=${encodeURIComponent(courseSlug)}`;
+
+    if (parsed.protocol === "http:") {
+      warnings.push("HTTP link normalized to HTTPS.");
+    }
+
+    return {
+      valid: true,
+      rawUrl,
+      canonicalUrl,
+      hostname,
+      provider: "apna-college",
+      coursePlatform: "Apna College",
+      resourceKind: "apna-college-course",
+      resourceLabel: "Apna College course",
+      courseSlug,
+      externalUnitId,
+      suggestedTitle: formatApnaCollegeTitle(courseSlug),
+      warnings,
+    };
+  }
+
+  warnings.push(
+    "Expected an Apna College course player URL in the format /path-player?courseid=<slug>.",
+  );
+  if (parsed.protocol === "http:") {
+    warnings.push("This URL uses HTTP instead of HTTPS.");
+  }
+
+  return {
+    valid: true,
+    rawUrl,
+    canonicalUrl: cleanGenericUrl(parsed),
+    hostname,
+    provider: "apna-college",
+    coursePlatform: "Apna College",
+    resourceKind: "website",
+    resourceLabel: "Apna College link",
     warnings,
   };
 }
@@ -372,6 +489,10 @@ export function detectCoursePlatformUrl(rawInput: string): UrlDetectionResult {
     return detectYouTube(parsed, rawUrl, hostname);
   }
 
+  if (APNA_COLLEGE_HOSTNAMES.has(hostname)) {
+    return detectApnaCollege(parsed, rawUrl, hostname);
+  }
+
   if (UDEMY_HOSTNAMES.has(hostname)) {
     return detectUdemy(parsed, rawUrl, hostname);
   }
@@ -454,6 +575,22 @@ export function findDuplicateCourse(
       }
     }
 
+    if (
+      detected.provider === "apna-college" &&
+      existing.provider === "apna-college" &&
+      detected.courseSlug &&
+      existing.courseSlug &&
+      detected.courseSlug === existing.courseSlug
+    ) {
+      return {
+        courseId: course.id,
+        courseTitle: course.title,
+        platform: course.platform,
+        matchedUrl: course.courseUrl,
+        reason: "apna-college-course-id",
+      };
+    }
+
     if (existing.canonicalUrl === detected.canonicalUrl) {
       return {
         courseId: course.id,
@@ -472,6 +609,7 @@ export function getProviderFromCoursePlatform(
   platform: string,
 ): IntegrationProvider {
   if (platform === "YouTube") return "youtube";
+  if (platform === "Apna College") return "apna-college";
   if (platform === "Udemy") return "udemy";
   if (platform === "Coursera") return "coursera";
   return "other";

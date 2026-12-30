@@ -1,4 +1,9 @@
-export type CoursePlatform = "Udemy" | "Coursera" | "YouTube" | "Other";
+export type CoursePlatform =
+  | "Apna College"
+  | "Udemy"
+  | "Coursera"
+  | "YouTube"
+  | "Other";
 
 export type CourseStatus = "In Progress" | "Not Started" | "Completed" | "Paused";
 

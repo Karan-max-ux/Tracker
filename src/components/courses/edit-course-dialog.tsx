@@ -196,6 +196,7 @@ export function EditCourseDialog({
               className="w-full"
             >
               <option value="YouTube">YouTube</option>
+              <option value="Apna College">Apna College</option>
               <option value="Udemy">Udemy</option>
               <option value="Coursera">Coursera</option>
               <option value="Other">Other</option>
