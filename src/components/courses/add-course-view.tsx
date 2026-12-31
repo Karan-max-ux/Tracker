@@ -284,6 +284,27 @@ export function AddCourseView({
           error?: string;
           retryable?: boolean;
         };
+        if (response.status === 401) {
+          setImportError({
+            code: "UNAUTHORIZED",
+            message:
+              "Your session expired. Please sign in again to import a YouTube playlist.",
+            retryable: false,
+          });
+          return;
+        }
+        if (response.status === 429) {
+          const retryAfter = response.headers.get("Retry-After");
+          setImportError({
+            code: failure.code ?? "RATE_LIMITED",
+            message: retryAfter
+              ? `Too many import requests. Please wait ${retryAfter} seconds and try again.`
+              : failure.error ??
+                "Too many import requests. Please wait a moment and try again.",
+            retryable: true,
+          });
+          return;
+        }
         setImportError({
           code: failure.code ?? "UPSTREAM_ERROR",
           message:

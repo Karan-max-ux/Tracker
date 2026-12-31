@@ -190,6 +190,16 @@ export function AssistantView() {
             includeContext,
             context,
           });
+        } else if (res.status === 401) {
+          throw new Error("Your session expired. Please sign in again.");
+        } else if (res.status === 429) {
+          const retryAfter = res.headers.get("Retry-After");
+          throw new Error(
+            retryAfter
+              ? `Too many assistant requests. Please wait ${retryAfter} seconds and try again.`
+              : body.error ||
+                  "Too many assistant requests. Please wait a moment and try again.",
+          );
         } else {
           throw new Error(
             body.error || "Unable to complete request. Please retry.",
