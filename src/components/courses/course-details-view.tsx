@@ -30,6 +30,7 @@ interface CourseDetailsViewProps {
 export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
   const router = useRouter();
   const {
+    courses,
     getCourse,
     isHydrated,
     updateCourse,
@@ -377,6 +378,7 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
       {editOpen && (
         <EditCourseDialog
           course={course}
+          existingCourses={courses}
           onSave={handleSaveEdit}
           onClose={() => setEditOpen(false)}
         />

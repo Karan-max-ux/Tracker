@@ -103,7 +103,9 @@ export function IntegrationDetailDialog({
                   variant={
                     integration.defaultStatus === "available"
                       ? "default"
-                      : integration.defaultStatus === "requires-backend"
+                      : integration.defaultStatus === "requires-backend" ||
+                          integration.defaultStatus === "error" ||
+                          integration.statusLabel === "Checking status…"
                         ? "outline"
                         : "subtle"
                   }
@@ -217,7 +219,9 @@ export function IntegrationDetailDialog({
         {/* Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
           <span className="text-label-sm text-text-secondary">
-            Target milestone: {integration.targetPhase}
+            {integration.id === "youtube"
+              ? "Playlist import available · Server status checked live"
+              : `Target milestone: ${integration.targetPhase}`}
           </span>
           <div className="flex items-center gap-2.5">
             {integration.manualFallbackHref && integration.manualFallbackLabel && (

@@ -5,6 +5,7 @@ import {
   getAllIntegrations,
   getCourseImportIntegrations,
   getIntegrationDefinition,
+  resolveYouTubeIntegration,
 } from "@/lib/integrations/registry";
 
 describe("integration provider registry", () => {
@@ -33,17 +34,72 @@ describe("integration provider registry", () => {
     }
   });
 
-  it("defines accurate YouTube capabilities and progress-tracking limitations", () => {
+  it("defines accurate YouTube capabilities without stale phase copy", () => {
     const youtube = getIntegrationDefinition("youtube");
     expect(youtube.defaultStatus).toBe("not-configured");
     expect(youtube.coursePlatform).toBe("YouTube");
-    expect(youtube.targetPhase).toBe("Phase 6G.3");
+    expect(youtube.description).not.toMatch(/Phase 6G\.[23]/i);
+    expect(youtube.metaLabel).not.toMatch(/Phase 6G\.[23]/i);
+    expect(youtube.limitations.join(" ")).not.toMatch(/Phase 6G\.[23]/i);
+    expect(youtube.setupRequirements.join(" ")).not.toMatch(/Phase 6G\.[23]/i);
     expect(youtube.capabilities.supportsPublicUrlImport).toBe(true);
     expect(youtube.capabilities.supportsPlaylistImport).toBe(true);
     expect(youtube.capabilities.supportsLessonDurations).toBe(true);
     expect(youtube.capabilities.supportsManualCourseCreation).toBe(true);
     expect(youtube.capabilities.supportsProgressSync).toBe(false);
     expect(youtube.capabilities.supportsOAuthConnection).toBe(false);
+  });
+
+  it("resolves live YouTube runtime statuses honestly", () => {
+    const base = getIntegrationDefinition("youtube");
+
+    const loading = resolveYouTubeIntegration(base, {
+      status: "loading",
+      maxItems: null,
+    });
+    expect(loading.statusLabel).toBe("Checking status…");
+    expect(loading.statusLabel.toLowerCase()).not.toContain("not configured");
+    expect(loading.metaLabel.toLowerCase()).not.toContain("not configured");
+
+    const configured = resolveYouTubeIntegration(base, {
+      status: "configured",
+      maxItems: 200,
+    });
+    expect(configured.defaultStatus).toBe("available");
+    expect(configured.statusLabel).toBe("Configured");
+    expect(configured.metaLabel).toContain("200");
+    expect(configured.description.toLowerCase()).toContain("configured");
+
+    const configuredNoLimit = resolveYouTubeIntegration(base, {
+      status: "configured",
+      maxItems: null,
+    });
+    expect(configuredNoLimit.defaultStatus).toBe("available");
+    expect(configuredNoLimit.metaLabel).toBe(
+      "API configured · Playlist import ready",
+    );
+
+    const notConfigured = resolveYouTubeIntegration(base, {
+      status: "not-configured",
+      maxItems: 200,
+    });
+    expect(notConfigured.defaultStatus).toBe("not-configured");
+    expect(notConfigured.statusLabel).toBe("Not configured");
+
+    const errored = resolveYouTubeIntegration(base, {
+      status: "error",
+      maxItems: null,
+    });
+    expect(errored.defaultStatus).toBe("error");
+    expect(errored.statusLabel).toBe("Status unavailable");
+    expect(errored.statusLabel.toLowerCase()).not.toContain("not configured");
+    expect(errored.description.toLowerCase()).not.toContain("not configured");
+
+    // Non-YouTube providers pass through untouched
+    const apna = getIntegrationDefinition("apna-college");
+    expect(
+      resolveYouTubeIntegration(apna, { status: "configured", maxItems: 200 }),
+    ).toBe(apna);
   });
 
   it("keeps Udemy and Coursera manual-only without consumer API sync", () => {

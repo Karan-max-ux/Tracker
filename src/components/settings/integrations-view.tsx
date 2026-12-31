@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -19,11 +19,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 import { useIntegrations } from "@/hooks/use-integrations";
+import { useYouTubeApiStatus } from "@/hooks/use-youtube-status";
 import { isNoticeDismissed } from "@/lib/integration-service";
+import { resolveYouTubeIntegration } from "@/lib/integrations/registry";
 import type { CoursePlatform } from "@/types";
 import type {
-  IntegrationDefinition,
   IntegrationIconName,
+  IntegrationProvider,
 } from "@/types/integration";
 import { IntegrationDetailDialog } from "./integration-detail-dialog";
 
@@ -55,8 +57,29 @@ export function IntegrationsView() {
     clearStorageError,
   } = useIntegrations();
 
-  const [selectedIntegration, setSelectedIntegration] =
-    useState<IntegrationDefinition | null>(null);
+  const youtubeStatus = useYouTubeApiStatus();
+  const [selectedIntegrationId, setSelectedIntegrationId] =
+    useState<IntegrationProvider | null>(null);
+
+  const resolvedIntegrations = useMemo(
+    () =>
+      integrations.map((integration) =>
+        integration.id === "youtube"
+          ? resolveYouTubeIntegration(integration, youtubeStatus)
+          : integration,
+      ),
+    [integrations, youtubeStatus],
+  );
+
+  const selectedIntegration = useMemo(
+    () =>
+      selectedIntegrationId
+        ? (resolvedIntegrations.find(
+            (item) => item.id === selectedIntegrationId,
+          ) ?? null)
+        : null,
+    [resolvedIntegrations, selectedIntegrationId],
+  );
 
   const showLocalNotice =
     isHydrated && !isNoticeDismissed(preferences, LOCAL_FIRST_NOTICE_ID);
@@ -127,11 +150,13 @@ export function IntegrationsView() {
         aria-label="Platform integrations"
         className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch"
       >
-        {integrations.map((integration) => {
+        {resolvedIntegrations.map((integration) => {
           const Icon = INTEGRATION_ICON_MAP[integration.icon];
           const isAvailable = integration.defaultStatus === "available";
           const isRequiresBackend =
-            integration.defaultStatus === "requires-backend";
+            integration.defaultStatus === "requires-backend" ||
+            integration.defaultStatus === "error" ||
+            integration.statusLabel === "Checking status…";
           const isManualOnly =
             integration.defaultStatus === "manual-only" ||
             integration.defaultStatus === "manual-import-available";
@@ -191,7 +216,7 @@ export function IntegrationsView() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setSelectedIntegration(integration)}
+                    onClick={() => setSelectedIntegrationId(integration.id)}
                   >
                     {integration.primaryActionLabel}
                   </Button>
@@ -306,7 +331,7 @@ export function IntegrationsView() {
       {selectedIntegration && (
         <IntegrationDetailDialog
           integration={selectedIntegration}
-          onClose={() => setSelectedIntegration(null)}
+          onClose={() => setSelectedIntegrationId(null)}
         />
       )}
     </div>

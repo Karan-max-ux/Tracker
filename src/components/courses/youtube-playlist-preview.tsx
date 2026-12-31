@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDurationLabel } from "@/lib/course-service";
+import { getDefaultTargetDate } from "@/lib/date";
 import type { PriorityLevel } from "@/types";
 import type { CreateCourseInput } from "@/types/course";
 import type {
@@ -43,7 +44,7 @@ export function YouTubePlaylistPreview({
   const [description, setDescription] = useState(metadata.description);
   const [instructor, setInstructor] = useState(metadata.instructor);
   const [category, setCategory] = useState("General");
-  const [targetDate, setTargetDate] = useState("2027-02-15");
+  const [targetDate, setTargetDate] = useState(() => getDefaultTargetDate());
   const [priority, setPriority] = useState<PriorityLevel>("Medium");
   const [titleError, setTitleError] = useState<string | null>(null);
 

@@ -74,7 +74,7 @@ export function WeeklyStudyHoursChart({
             <BarChart
               data={data}
               barGap={4}
-              margin={{ top: 8, right: 4, left: -24, bottom: 0 }}
+              margin={{ top: 8, right: 8, left: 4, bottom: 0 }}
             >
               <CartesianGrid
                 vertical={false}
@@ -88,6 +88,7 @@ export function WeeklyStudyHoursChart({
                 tick={{ fill: "#737373", fontSize: 12 }}
               />
               <YAxis
+                width={44}
                 axisLine={false}
                 tickLine={false}
                 tick={{ fill: "#A3A3A3", fontSize: 12 }}

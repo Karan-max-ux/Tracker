@@ -24,11 +24,11 @@ export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
     name: "YouTube",
     subtitle: "Public video & playlist metadata import",
     description:
-      "Detects public YouTube videos, shorts, and playlists locally today. Automatic metadata and duration extraction requires the planned server-side YouTube Data API v3 route.",
+      "Detects public YouTube videos, shorts, and playlists locally. Public playlist titles, video order, and durations can be imported through the server-side YouTube Data API v3 route when YOUTUBE_API_KEY is configured.",
     category: "course-import",
     defaultStatus: "not-configured",
     statusLabel: INTEGRATION_STATUS_LABELS["not-configured"],
-    metaLabel: "URL detection active · API Phase 6G.3",
+    metaLabel: "Playlist import · Server status checked live",
     icon: "play-square",
     coursePlatform: "YouTube",
     capabilities: {
@@ -50,7 +50,7 @@ export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
       },
       {
         label: "Public video & playlist metadata",
-        detail: "Available only when the server-side YouTube Data API v3 integration is configured.",
+        detail: "Available when YOUTUBE_API_KEY is configured on the server.",
         supported: true,
       },
       {
@@ -70,14 +70,14 @@ export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
       },
     ],
     limitations: [
-      "Server-side YouTube API requests are not enabled in Phase 6G.2; no metadata is fetched yet.",
+      "Automatic playlist metadata import requires YOUTUBE_API_KEY on the server; otherwise continue in Manual Entry.",
       "Private, deleted, and region-restricted videos cannot be imported automatically.",
       "YouTube watch history cannot be synced via the official API; track lesson completion manually.",
     ],
     setupRequirements: [
-      "Phase 6G.3: Enable YouTube Data API v3 in a Google Cloud project.",
-      "Phase 6G.3: Configure YOUTUBE_API_KEY strictly on the server (never NEXT_PUBLIC_*).",
-      "Quota pool defaults to 10,000 units/day; caching and rate limiting apply on the server route.",
+      "Enable YouTube Data API v3 in a Google Cloud project.",
+      "Configure YOUTUBE_API_KEY strictly on the server (never NEXT_PUBLIC_*).",
+      "Quota pool defaults to 10,000 units/day; server-side rate limiting and item limits apply.",
     ],
     targetPhase: "Phase 6G.3",
     primaryActionLabel: "View Details",
@@ -420,4 +420,78 @@ export function getCourseImportIntegrations(): readonly IntegrationDefinition[] 
   return INTEGRATION_REGISTRY.filter(
     (item) => item.category === "course-import",
   );
+}
+
+export interface YouTubeRuntimeStatus {
+  status: "loading" | "configured" | "not-configured" | "error";
+  maxItems: number | null;
+}
+
+/**
+ * Applies live server-side YouTube API configuration status without exposing
+ * secrets or misreporting loading/error states as "Not configured".
+ */
+export function resolveYouTubeIntegration(
+  definition: IntegrationDefinition,
+  runtime: YouTubeRuntimeStatus,
+): IntegrationDefinition {
+  if (definition.id !== "youtube") {
+    return definition;
+  }
+
+  const limitText = runtime.maxItems
+    ? `up to ${runtime.maxItems} videos per import`
+    : "server-enforced item limits";
+
+  if (runtime.status === "loading") {
+    return {
+      ...definition,
+      defaultStatus: "not-configured",
+      statusLabel: "Checking status…",
+      metaLabel: "Checking server API configuration…",
+    };
+  }
+
+  if (runtime.status === "configured") {
+    return {
+      ...definition,
+      defaultStatus: "available",
+      statusLabel: "Configured",
+      metaLabel: runtime.maxItems
+        ? `API configured · Up to ${runtime.maxItems} videos/import`
+        : "API configured · Playlist import ready",
+      description:
+        "YouTube Data API v3 is configured on the server. Paste a public YouTube playlist URL in Add Course to preview video titles, order, and durations before saving.",
+      limitations: [
+        `Each import retrieves ${limitText}; larger playlists return a partial import warning.`,
+        "Private, deleted, and region-restricted videos cannot be imported automatically.",
+        "YouTube watch history cannot be synced via the official API; track lesson completion manually.",
+      ],
+      setupRequirements: [
+        "Server-side YOUTUBE_API_KEY is active (never exposed to the browser).",
+        `Playlist imports are limited to ${limitText}.`,
+        "Quota pool defaults to 10,000 units/day; server-side rate limiting applies.",
+      ],
+    };
+  }
+
+  if (runtime.status === "error") {
+    return {
+      ...definition,
+      defaultStatus: "error",
+      statusLabel: "Status unavailable",
+      metaLabel: "Could not verify server configuration",
+      description:
+        "URL detection works locally, but CourseTrack could not reach the server endpoint to verify whether YouTube Data API v3 is configured. Playlist import may still work on retry, or you can use Manual Entry.",
+    };
+  }
+
+  return {
+    ...definition,
+    defaultStatus: "not-configured",
+    statusLabel: INTEGRATION_STATUS_LABELS["not-configured"],
+    metaLabel: "Manual entry active · API key not set",
+    description:
+      "URL detection works locally, but YOUTUBE_API_KEY is not configured on the server. Add a YouTube API key to enable automatic playlist metadata retrieval, or continue in Manual Entry.",
+  };
 }

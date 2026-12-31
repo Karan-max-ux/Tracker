@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,6 +22,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCourses } from "@/hooks/use-courses";
 import { formatDurationLabel, isValidCourseUrl } from "@/lib/course-service";
+import { getDefaultTargetDate } from "@/lib/date";
 import {
   MAX_SYLLABUS_CHARS,
   SAMPLE_APNA_COLLEGE_SYLLABUS,
@@ -101,9 +102,16 @@ interface SyllabusImportViewProps {
   handoff?: SyllabusImportHandoff | null;
 }
 
+const subscribeNoop = () => () => {};
+
 export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
   const router = useRouter();
   const { courses, createCourse } = useCourses();
+  const defaultTargetDate = useSyncExternalStore(
+    subscribeNoop,
+    () => getDefaultTargetDate(),
+    () => "",
+  );
 
   // Step 1 — Course Details
   const [title, setTitle] = useState(handoff?.suggestedTitle ?? "");
@@ -112,7 +120,7 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
     handoff?.platform ?? "Apna College",
   );
   const [courseUrl, setCourseUrl] = useState(handoff?.courseUrl ?? "");
-  const [targetDate, setTargetDate] = useState("2027-02-15");
+  const [targetDate, setTargetDate] = useState("");
   const [priority, setPriority] = useState<PriorityLevel>("Medium");
   const [appliedHandoffVersion, setAppliedHandoffVersion] = useState<number>(
     handoff?.version ?? 0,
@@ -391,7 +399,7 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
         `Imported from pasted ${platform} syllabus (${summary.moduleCount} modules, ${summary.lessonCount} lessons).`,
       platform,
       courseUrl: courseUrl.trim(),
-      targetDate,
+      targetDate: targetDate || defaultTargetDate || getDefaultTargetDate(),
       priority,
       modules: modules
         .filter((mod) => mod.title.trim() !== "")
@@ -492,7 +500,7 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
             </span>
             <Input
               type="date"
-              value={targetDate}
+              value={targetDate || defaultTargetDate}
               onChange={(event) => setTargetDate(event.target.value)}
               className="bg-surface py-2 text-body-md tabular-nums"
             />

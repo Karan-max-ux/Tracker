@@ -28,6 +28,7 @@ import {
 } from "@/data/mock/import-course";
 import { useCourses } from "@/hooks/use-courses";
 import { useIntegrations } from "@/hooks/use-integrations";
+import { useYouTubeApiStatus } from "@/hooks/use-youtube-status";
 import { getIntegrationDefinition } from "@/lib/integrations/registry";
 import {
   detectCoursePlatformUrl,
@@ -116,6 +117,7 @@ export function AddCourseView({
   const router = useRouter();
   const { courses, createCourse } = useCourses();
   const { preferences } = useIntegrations();
+  const youtubeStatus = useYouTubeApiStatus();
 
   const [mode, setMode] = useState<CreationMode>(initialMode ?? "manual");
   const [urlValue, setUrlValue] = useState("");
@@ -325,6 +327,26 @@ export function AddCourseView({
   const effectivePlatformLabel =
     detection && detection.valid ? detection.coursePlatform : selectedPlatform;
 
+  const youtubeStatusLabel =
+    youtubeStatus.status === "loading"
+      ? "Checking YouTube API status…"
+      : youtubeStatus.status === "configured"
+        ? youtubeStatus.maxItems
+          ? `YouTube API configured (up to ${youtubeStatus.maxItems} videos)`
+          : "YouTube API configured"
+        : youtubeStatus.status === "error"
+          ? "YouTube API status unavailable"
+          : "YouTube API not configured · Manual entry";
+
+  const youtubePlaylistBadgeLabel =
+    youtubeStatus.status === "loading"
+      ? "Checking status…"
+      : youtubeStatus.status === "configured"
+        ? "Playlist import ready"
+        : youtubeStatus.status === "error"
+          ? "Status unavailable"
+          : "Not configured";
+
   return (
     <div className="max-w-[960px] w-full mx-auto flex flex-col gap-6">
       <PageHeader
@@ -371,12 +393,28 @@ export function AddCourseView({
                 <h3 className="font-title text-title-md text-on-surface">
                   Import Course from URL
                 </h3>
-                <Link
-                  href="/settings/integrations"
-                  className="text-label-sm text-text-secondary hover:text-on-surface underline underline-offset-2"
-                >
-                  Integration capabilities
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(effectivePlatformLabel === "YouTube" || isYouTubePlaylist) && (
+                    <Badge
+                      variant={
+                        youtubeStatus.status === "configured"
+                          ? "default"
+                          : youtubeStatus.status === "error" ||
+                              youtubeStatus.status === "loading"
+                            ? "outline"
+                            : "subtle"
+                      }
+                    >
+                      {youtubeStatusLabel}
+                    </Badge>
+                  )}
+                  <Link
+                    href="/settings/integrations"
+                    className="text-label-sm text-text-secondary hover:text-on-surface underline underline-offset-2"
+                  >
+                    Integration capabilities
+                  </Link>
+                </div>
               </div>
               <p className="text-body-sm text-text-secondary">
                 Paste a public YouTube playlist URL to import its videos when
@@ -611,14 +649,21 @@ export function AddCourseView({
                           </Badge>
                           <Badge
                             variant={
-                              detectedProviderDef.defaultStatus ===
-                              "requires-backend"
-                                ? "outline"
-                                : "subtle"
+                              isYouTubePlaylist
+                                ? youtubeStatus.status === "configured"
+                                  ? "default"
+                                  : youtubeStatus.status === "error" ||
+                                      youtubeStatus.status === "loading"
+                                    ? "outline"
+                                    : "subtle"
+                                : detectedProviderDef.defaultStatus ===
+                                    "requires-backend"
+                                  ? "outline"
+                                  : "subtle"
                             }
                           >
                             {isYouTubePlaylist
-                              ? "Playlist import ready"
+                              ? youtubePlaylistBadgeLabel
                               : detectedProviderDef.statusLabel}
                           </Badge>
                         </div>
@@ -726,7 +771,13 @@ export function AddCourseView({
                         </span>
                         <span>
                           {isYouTubePlaylist
-                            ? "Click Import Playlist to retrieve available video titles and durations into one editable module, or continue directly in Manual Entry if YOUTUBE_API_KEY is not configured. Watch completion is always tracked manually."
+                            ? youtubeStatus.status === "configured"
+                              ? `YouTube Data API v3 is configured on the server${youtubeStatus.maxItems ? ` (up to ${youtubeStatus.maxItems} videos per import)` : ""}. Click Import Playlist to retrieve available video titles and durations into one editable module. Watch completion is always tracked manually.`
+                              : youtubeStatus.status === "loading"
+                                ? "Checking whether YouTube Data API v3 is configured on the server. You can still click Import Playlist or continue directly in Manual Entry. Watch completion is always tracked manually."
+                                : youtubeStatus.status === "error"
+                                  ? "Could not verify YouTube Data API v3 configuration right now. You can retry Import Playlist or continue directly in Manual Entry. Watch completion is always tracked manually."
+                                  : "YOUTUBE_API_KEY is not currently configured on the server. Continue in Manual Entry with this normalized URL prefilled, or configure YOUTUBE_API_KEY to enable automatic playlist metadata import."
                             : detection.provider === "apna-college"
                               ? "Automatic batch import, video durations, and progress synchronization are not available. CourseTrack never requests or stores Apna College passwords or session tokens. Continue to Manual Entry to prefill your course URL and build modules manually."
                               : detection.provider === "youtube"

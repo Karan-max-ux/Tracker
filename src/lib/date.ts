@@ -84,6 +84,8 @@ export function isOvernightTimeRange(
   return start >= 0 && end >= 0 && end < start;
 }
 
+export const DEFAULT_TARGET_DATE_OFFSET_DAYS = 30;
+
 /**
  * Adds local calendar days using local Date arithmetic (DST-safe).
  */
@@ -91,6 +93,17 @@ export function addLocalDays(isoDate: string, days: number): string {
   const date = parseLocalDate(isoDate);
   return getLocalDateString(
     new Date(date.getFullYear(), date.getMonth(), date.getDate() + days),
+  );
+}
+
+/**
+ * Returns the default course target date: today + 30 local calendar days.
+ * Uses local calendar arithmetic to avoid UTC conversion bugs.
+ */
+export function getDefaultTargetDate(baseDate: Date = new Date()): string {
+  return addLocalDays(
+    getLocalDateString(baseDate),
+    DEFAULT_TARGET_DATE_OFFSET_DAYS,
   );
 }
 

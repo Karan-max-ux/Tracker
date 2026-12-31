@@ -605,6 +605,34 @@ export function findDuplicateCourse(
   return null;
 }
 
+/**
+ * Checks whether an edited course URL duplicates another course.
+ * Skips the duplicate check when the URL is unchanged from the course's saved
+ * URL so courses that already share a URL can still edit other fields.
+ */
+export function findDuplicateOnCourseEdit(
+  nextUrl: string,
+  savedUrl: string,
+  currentCourseId: string,
+  existingCourses: readonly CourseRecord[],
+): DuplicateCourseMatch | null {
+  const trimmedNext = nextUrl.trim();
+  const trimmedSaved = savedUrl.trim();
+  if (!trimmedNext || trimmedNext === trimmedSaved) {
+    return null;
+  }
+
+  const detected = detectCoursePlatformUrl(trimmedNext);
+  if (!detected.valid) {
+    return null;
+  }
+
+  return findDuplicateCourse(
+    detected,
+    existingCourses.filter((course) => course.id !== currentCourseId),
+  );
+}
+
 export function getProviderFromCoursePlatform(
   platform: string,
 ): IntegrationProvider {

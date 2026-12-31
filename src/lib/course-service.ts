@@ -1,5 +1,9 @@
 import { format, parseISO } from "date-fns";
-import { formatDeadlineDate, getLocalDaysUntil } from "@/lib/date";
+import {
+  formatDeadlineDate,
+  getDefaultTargetDate,
+  getLocalDaysUntil,
+} from "@/lib/date";
 import type {
   ComputedCourseStats,
   CourseRecord,
@@ -458,7 +462,7 @@ export function createCourseRecord(
     progress: 0,
     status: "Not Started",
     priority: input.priority ?? "Medium",
-    targetDate: input.targetDate || "2027-02-15",
+    targetDate: input.targetDate || getDefaultTargetDate(),
     createdAt: new Date().toISOString(),
     icon: PLATFORM_ICON_MAP[input.platform],
     modules,
@@ -498,18 +502,26 @@ export function updateCourseInList(
         patch.category !== undefined
           ? patch.category.trim() || "General"
           : course.category,
+      targetDate:
+        patch.targetDate !== undefined && patch.targetDate.trim()
+          ? patch.targetDate.trim()
+          : course.targetDate,
       totalDuration:
-        !hasLessons && patch.totalDuration !== undefined
-          ? Math.max(0, Math.round(patch.totalDuration))
+        !hasLessons &&
+        patch.totalDuration !== undefined &&
+        Number.isFinite(patch.totalDuration) &&
+        patch.totalDuration >= 0
+          ? Math.round(patch.totalDuration)
           : course.totalDuration,
       icon:
         patch.platform !== undefined
           ? PLATFORM_ICON_MAP[patch.platform]
           : course.icon,
     };
-    return recalculateCourse(updated, {
-      preservePaused: patch.status === "Paused" || course.status === "Paused",
-    });
+    const preservePaused =
+      patch.status === "Paused" ||
+      (patch.status === undefined && course.status === "Paused");
+    return recalculateCourse(updated, { preservePaused });
   });
 }
 

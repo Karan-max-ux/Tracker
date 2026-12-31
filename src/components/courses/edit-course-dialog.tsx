@@ -11,11 +11,19 @@ import {
   isValidCourseUrl,
   minutesToHours,
 } from "@/lib/course-service";
-import type { CoursePlatform } from "@/types";
+import { isValidDateString } from "@/lib/date";
+import {
+  detectCoursePlatformUrl,
+  findDuplicateOnCourseEdit,
+} from "@/lib/integrations/url-detector";
+import type { CoursePlatform, PriorityLevel } from "@/types";
 import type { CourseRecord, UpdateCourseInput } from "@/types/course";
+
+type EditableStatusOption = "Active" | "Paused";
 
 interface EditCourseDialogProps {
   course: CourseRecord;
+  existingCourses: readonly CourseRecord[];
   onSave: (patch: UpdateCourseInput) => void;
   onClose: () => void;
 }
@@ -24,21 +32,31 @@ interface EditFormErrors {
   title?: string;
   description?: string;
   courseUrl?: string;
+  targetDate?: string;
   estimatedHours?: string;
 }
 
 export function EditCourseDialog({
   course,
+  existingCourses,
   onSave,
   onClose,
 }: EditCourseDialogProps) {
   const lessonCounts = getCourseLessonCounts(course);
   const hasLessons = lessonCounts.totalLessons > 0;
+  const isCompletedByLessons =
+    hasLessons && lessonCounts.completedLessons === lessonCounts.totalLessons;
   const currentHours = minutesToHours(course.totalDuration);
 
   const [title, setTitle] = useState(course.title);
   const [description, setDescription] = useState(course.description);
   const [platform, setPlatform] = useState<CoursePlatform>(course.platform);
+  const [category, setCategory] = useState(course.category);
+  const [priority, setPriority] = useState<PriorityLevel>(course.priority);
+  const [targetDate, setTargetDate] = useState(course.targetDate);
+  const [statusOption, setStatusOption] = useState<EditableStatusOption>(
+    course.status === "Paused" ? "Paused" : "Active",
+  );
   const [courseUrl, setCourseUrl] = useState(course.courseUrl);
   const [instructor, setInstructor] = useState(course.instructor);
   const [estimatedHours, setEstimatedHours] = useState(
@@ -63,13 +81,38 @@ export function EditCourseDialog({
     if (!description.trim()) {
       nextErrors.description = "Description is required.";
     }
-    if (courseUrl.trim() && !isValidCourseUrl(courseUrl)) {
-      nextErrors.courseUrl = "Enter a valid http:// or https:// URL.";
+
+    const trimmedUrl = courseUrl.trim();
+    if (trimmedUrl) {
+      if (!isValidCourseUrl(trimmedUrl)) {
+        nextErrors.courseUrl = "Enter a valid http:// or https:// URL.";
+      } else {
+        const detected = detectCoursePlatformUrl(trimmedUrl);
+        if (!detected.valid) {
+          nextErrors.courseUrl = detected.message;
+        } else {
+          const duplicate = findDuplicateOnCourseEdit(
+            trimmedUrl,
+            course.courseUrl,
+            course.id,
+            existingCourses,
+          );
+          if (duplicate) {
+            nextErrors.courseUrl = `This URL is already used by "${duplicate.courseTitle}".`;
+          }
+        }
+      }
     }
+
+    if (!targetDate.trim() || !isValidDateString(targetDate.trim())) {
+      nextErrors.targetDate = "Enter a valid target completion date.";
+    }
+
     if (!hasLessons && estimatedHours.trim()) {
       const parsed = Number(estimatedHours);
-      if (Number.isNaN(parsed) || parsed < 0) {
-        nextErrors.estimatedHours = "Estimated duration must be 0 or greater.";
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        nextErrors.estimatedHours =
+          "Estimated duration must be a finite number of 0 or greater.";
       }
     }
 
@@ -85,13 +128,27 @@ export function EditCourseDialog({
       title,
       description,
       platform,
+      category: category.trim() || "General",
+      priority,
+      targetDate: targetDate.trim(),
       courseUrl,
       instructor,
     };
 
+    if (!isCompletedByLessons) {
+      patch.status =
+        statusOption === "Paused"
+          ? "Paused"
+          : lessonCounts.completedLessons > 0
+            ? "In Progress"
+            : "Not Started";
+    }
+
     if (!hasLessons) {
       const parsedHours = estimatedHours.trim() ? Number(estimatedHours) : 0;
-      patch.totalDuration = Math.round(parsedHours * 60);
+      if (Number.isFinite(parsedHours) && parsedHours >= 0) {
+        patch.totalDuration = Math.round(parsedHours * 60);
+      }
     }
 
     onSave(patch);
@@ -201,6 +258,81 @@ export function EditCourseDialog({
               <option value="Coursera">Coursera</option>
               <option value="Other">Other</option>
             </Select>
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md text-on-surface">Category</span>
+            <Input
+              type="text"
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+              placeholder="e.g. Computer Science"
+              className="bg-surface py-2 text-body-md"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md text-on-surface">Priority</span>
+            <Select
+              value={priority}
+              onChange={(event) =>
+                setPriority(event.target.value as PriorityLevel)
+              }
+              className="w-full"
+            >
+              <option value="Urgent">Urgent</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </Select>
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md text-on-surface">
+              Target completion date <span aria-hidden="true">*</span>
+            </span>
+            <Input
+              type="date"
+              value={targetDate}
+              onChange={(event) => {
+                setTargetDate(event.target.value);
+                if (errors.targetDate) {
+                  setErrors((prev) => ({ ...prev, targetDate: undefined }));
+                }
+              }}
+              aria-invalid={Boolean(errors.targetDate)}
+              className="bg-surface py-2 text-body-md tabular-nums"
+            />
+            {errors.targetDate && (
+              <span className="inline-flex items-center gap-1 text-label-sm text-on-surface">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {errors.targetDate}
+              </span>
+            )}
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md text-on-surface">Status</span>
+            <Select
+              value={isCompletedByLessons ? "Active" : statusOption}
+              disabled={isCompletedByLessons}
+              onChange={(event) =>
+                setStatusOption(event.target.value as EditableStatusOption)
+              }
+              className="w-full"
+            >
+              <option value="Active">
+                {isCompletedByLessons
+                  ? "Completed (all lessons done)"
+                  : "Active (automatic)"}
+              </option>
+              {!isCompletedByLessons && <option value="Paused">Paused</option>}
+            </Select>
+            <span className="text-label-sm text-text-secondary">
+              {isCompletedByLessons
+                ? "Reopen a lesson to change status."
+                : "Active derives Not Started / In Progress from lessons."}
+            </span>
           </label>
 
           <label className="flex flex-col gap-1.5">

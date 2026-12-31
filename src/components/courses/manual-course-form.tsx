@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCourses } from "@/hooks/use-courses";
 import { isValidCourseUrl } from "@/lib/course-service";
+import { getDefaultTargetDate } from "@/lib/date";
 import type { CoursePlatform, LessonType, PriorityLevel } from "@/types";
 
 interface DraftLesson {
@@ -46,6 +47,8 @@ export interface ManualCourseHandoff {
   suggestedTitle?: string;
 }
 
+const subscribeNoop = () => () => {};
+
 interface ManualCourseFormProps {
   handoff?: ManualCourseHandoff | null;
 }
@@ -53,6 +56,11 @@ interface ManualCourseFormProps {
 export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
   const router = useRouter();
   const { createCourse } = useCourses();
+  const defaultTargetDate = useSyncExternalStore(
+    subscribeNoop,
+    () => getDefaultTargetDate(),
+    () => "",
+  );
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -62,7 +70,7 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
   const [category, setCategory] = useState("");
   const [instructor, setInstructor] = useState("");
   const [estimatedHours, setEstimatedHours] = useState("");
-  const [targetDate, setTargetDate] = useState("2027-02-15");
+  const [targetDate, setTargetDate] = useState("");
   const [priority, setPriority] = useState<PriorityLevel>("Medium");
   const [courseUrl, setCourseUrl] = useState(handoff?.courseUrl ?? "");
   const [modules, setModules] = useState<DraftModule[]>([]);
@@ -212,7 +220,7 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
       instructor,
       courseUrl,
       estimatedHours: parsedHours,
-      targetDate,
+      targetDate: targetDate || defaultTargetDate || getDefaultTargetDate(),
       priority,
       modules: modules
         .filter((mod) => mod.title.trim() !== "")
@@ -406,7 +414,7 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
           </span>
           <Input
             type="date"
-            value={targetDate}
+            value={targetDate || defaultTargetDate}
             onChange={(event) => setTargetDate(event.target.value)}
             className="bg-surface py-2 text-body-md tabular-nums"
           />
