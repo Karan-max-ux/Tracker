@@ -10,6 +10,7 @@ import {
   CheckSquare,
   ChevronsUpDown,
   Clock,
+  Database,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -36,6 +37,7 @@ const NAV_ICON_MAP: Record<NavItem["icon"], React.ComponentType<{ className?: st
   clock: Clock,
   sliders: Sliders,
   plug: Plug,
+  database: Database,
 };
 
 function isNavItemActive(pathname: string, href: string): boolean {
