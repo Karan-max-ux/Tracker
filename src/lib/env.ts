@@ -16,6 +16,9 @@ const serverEnvSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   DATABASE_URL: databaseUrlSchema.optional(),
+  BETTER_AUTH_SECRET: z.string().trim().min(32).optional(),
+  BETTER_AUTH_URL: z.string().trim().url().optional(),
+  ALLOW_PUBLIC_SIGNUP: z.boolean().default(false),
   YOUTUBE_API_KEY: z.string().trim().min(1).optional(),
   OPENAI_API_KEY: z.string().trim().min(1).optional(),
   OPENAI_MODEL: z.string().trim().min(1).optional(),
@@ -35,6 +38,10 @@ function emptyToUndefined(value: string | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+function parseBooleanFlag(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "true";
+}
+
 /**
  * Parses server environment variables safely without throwing when DATABASE_URL
  * is unset, so the app continues to build and run in local-first mode.
@@ -43,6 +50,9 @@ export function getServerEnv(): ServerEnv {
   return serverEnvSchema.parse({
     NODE_ENV: process.env.NODE_ENV,
     DATABASE_URL: emptyToUndefined(process.env.DATABASE_URL),
+    BETTER_AUTH_SECRET: emptyToUndefined(process.env.BETTER_AUTH_SECRET),
+    BETTER_AUTH_URL: emptyToUndefined(process.env.BETTER_AUTH_URL),
+    ALLOW_PUBLIC_SIGNUP: parseBooleanFlag(process.env.ALLOW_PUBLIC_SIGNUP),
     YOUTUBE_API_KEY: emptyToUndefined(process.env.YOUTUBE_API_KEY),
     OPENAI_API_KEY: emptyToUndefined(process.env.OPENAI_API_KEY),
     OPENAI_MODEL: emptyToUndefined(process.env.OPENAI_MODEL),
@@ -53,6 +63,26 @@ export function getServerEnv(): ServerEnv {
       process.env.YOUTUBE_IMPORT_RATE_LIMIT_PER_MIN,
     ),
   });
+}
+
+export function isPublicSignupEnabled(): boolean {
+  return parseBooleanFlag(process.env.ALLOW_PUBLIC_SIGNUP);
+}
+
+export function getAuthBaseUrl(): string {
+  return (
+    emptyToUndefined(process.env.BETTER_AUTH_URL) ?? "http://localhost:3000"
+  );
+}
+
+export function getAuthSecret(): string {
+  const secret = emptyToUndefined(process.env.BETTER_AUTH_SECRET);
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      "BETTER_AUTH_SECRET must be configured with at least 32 characters.",
+    );
+  }
+  return secret;
 }
 
 /**

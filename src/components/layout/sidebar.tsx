@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart2,
   BookOpen,
@@ -11,6 +12,7 @@ import {
   Clock,
   Layers,
   LayoutDashboard,
+  LogOut,
   Plug,
   Sliders,
   Sparkles,
@@ -19,6 +21,7 @@ import {
 import { NAV_GROUPS } from "@/data/mock/navigation";
 import { MOCK_USER } from "@/data/mock/dashboard";
 import { usePreferences } from "@/hooks/use-preferences";
+import { authClient } from "@/lib/auth/client";
 import { getInitialsFromName } from "@/lib/preferences-service";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/types";
@@ -54,9 +57,23 @@ export function SidebarContent({
   onClose,
 }: SidebarContentProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { preferences } = usePreferences();
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const displayName = preferences.displayName.trim() || "CourseTrack User";
   const initials = getInitialsFromName(displayName);
+
+  async function handleSignOut() {
+    setIsSigningOut(true);
+    try {
+      await authClient.signOut();
+    } finally {
+      onNavigate?.();
+      router.push("/login");
+      router.refresh();
+      setIsSigningOut(false);
+    }
+  }
 
   return (
     <div className="flex flex-col justify-between h-full">
@@ -152,6 +169,15 @@ export function SidebarContent({
             aria-hidden="true"
           />
         </Link>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          disabled={isSigningOut}
+          className="mt-1 w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-label-md text-text-secondary hover:text-on-surface hover:bg-surface-subtle transition-colors duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 cursor-pointer"
+        >
+          <LogOut className="w-4 h-4 stroke-[1.75] shrink-0" aria-hidden="true" />
+          <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
+        </button>
       </div>
     </div>
   );
