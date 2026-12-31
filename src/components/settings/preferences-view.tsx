@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { NOTIFICATION_SETTINGS } from "@/data/mock/settings";
+import { GoogleAccountCard } from "./google-account-card";
 import { usePreferences } from "@/hooks/use-preferences";
 import {
   WEEKDAY_ORDER,
@@ -42,7 +43,17 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
-export function PreferencesView() {
+interface PreferencesViewProps {
+  googleAuthEnabled?: boolean;
+  googleConnectedParam?: boolean;
+  oauthErrorCode?: string | null;
+}
+
+export function PreferencesView({
+  googleAuthEnabled = false,
+  googleConnectedParam = false,
+  oauthErrorCode = null,
+}: PreferencesViewProps = {}) {
   const {
     preferences,
     storageError,
@@ -792,6 +803,12 @@ export function PreferencesView() {
           </label>
         </div>
       </Card>
+
+      <GoogleAccountCard
+        googleAuthEnabled={googleAuthEnabled}
+        googleConnectedParam={googleConnectedParam}
+        oauthErrorCode={oauthErrorCode}
+      />
 
       <ConfirmDialog
         open={isResetConfirmOpen}

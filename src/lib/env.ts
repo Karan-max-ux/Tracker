@@ -27,6 +27,8 @@ const serverEnvSchema = z.object({
   ALLOW_PUBLIC_SIGNUP: z.boolean().default(false),
   UPSTASH_REDIS_REST_URL: z.string().trim().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().trim().min(1).optional(),
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(1).optional(),
   YOUTUBE_API_KEY: z.string().trim().min(1).optional(),
   OPENAI_API_KEY: z.string().trim().min(1).optional(),
   OPENAI_MODEL: z.string().trim().min(1).optional(),
@@ -68,6 +70,8 @@ export function getServerEnv(): ServerEnv {
     UPSTASH_REDIS_REST_TOKEN: emptyToUndefined(
       process.env.UPSTASH_REDIS_REST_TOKEN,
     ),
+    GOOGLE_CLIENT_ID: emptyToUndefined(process.env.GOOGLE_CLIENT_ID),
+    GOOGLE_CLIENT_SECRET: emptyToUndefined(process.env.GOOGLE_CLIENT_SECRET),
     YOUTUBE_API_KEY: emptyToUndefined(process.env.YOUTUBE_API_KEY),
     OPENAI_API_KEY: emptyToUndefined(process.env.OPENAI_API_KEY),
     OPENAI_MODEL: emptyToUndefined(process.env.OPENAI_MODEL),
@@ -101,6 +105,23 @@ export function getAuthSecret(): string {
     );
   }
   return secret;
+}
+
+export function getGoogleOAuthConfig(
+  env: Record<string, string | undefined> = process.env,
+): { clientId: string; clientSecret: string } | null {
+  const clientId = emptyToUndefined(env.GOOGLE_CLIENT_ID);
+  const clientSecret = emptyToUndefined(env.GOOGLE_CLIENT_SECRET);
+  if (!clientId || !clientSecret) {
+    return null;
+  }
+  return { clientId, clientSecret };
+}
+
+export function isGoogleAuthConfigured(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return getGoogleOAuthConfig(env) !== null;
 }
 
 /**
@@ -240,6 +261,14 @@ export function validateProductionEnv(
   if (storageMode && !storageModeSchema.safeParse(storageMode.toLowerCase()).success) {
     errors.push(
       `Invalid STORAGE_MODE "${storageMode}". Expected "database" or "local".`,
+    );
+  }
+
+  const googleClientId = emptyToUndefined(env.GOOGLE_CLIENT_ID);
+  const googleClientSecret = emptyToUndefined(env.GOOGLE_CLIENT_SECRET);
+  if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
+    errors.push(
+      "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set together, or leave both empty to disable Google login.",
     );
   }
 

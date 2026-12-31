@@ -48,6 +48,8 @@ Configure these in **Vercel → Project Settings → Environment Variables** (ne
 | `ASSISTANT_RATE_LIMIT_PER_MIN` | Optional | Server | Default `20` per user/min. |
 | `YOUTUBE_IMPORT_RATE_LIMIT_PER_MIN` | Optional | Server | Default `15` per user/min. |
 | `YOUTUBE_API_KEY` | Optional | Server | Only needed for live YouTube Data API v3 playlist imports. |
+| `GOOGLE_CLIENT_ID` | Optional (pair) | Server | Google OAuth Client ID. Must be set **together** with `GOOGLE_CLIENT_SECRET` to display the Google button; leave both empty to disable Google login. |
+| `GOOGLE_CLIENT_SECRET` | Optional (pair) | Server | Google OAuth Client Secret. Never expose in `NEXT_PUBLIC_*`. |
 | `OPENAI_API_KEY` | Optional | Server | Only needed if using remote AI replies instead of Local Mode. |
 | `OPENAI_MODEL` | Optional | Server | Optional override (default `gpt-4o-mini`). |
 
@@ -161,7 +163,29 @@ Remove-Item Env:DIRECT_URL, Env:DATABASE_URL -ErrorAction SilentlyContinue
 
 ---
 
-## 9. Rollback Procedures
+## 9. Optional Google Login Setup (Google Cloud Console)
+
+CourseTrack uses Better Auth's Google provider requesting **only basic profile and email** (`openid`, `email`, `profile`, `includeGrantedScopes: false`). With `ALLOW_PUBLIC_SIGNUP=false`, Google login **never** creates a new account, and emails are **never** auto-linked unless both sides are verified (implicit linking is disabled; users explicitly connect Google inside **Preferences → Connected Sign-In Accounts**).
+
+1. Go to **Google Cloud Console → APIs & Services → OAuth consent screen**:
+   - Choose **External** (or Internal for Workspace).
+   - App name: `CourseTrack`, enter your support and developer email.
+   - Scopes: keep only `openid`, `.../auth/userinfo.email`, and `.../auth/userinfo.profile` (no Drive, Calendar, or sensitive scopes).
+   - While in **Testing** mode, add your own Google account under **Test users** (or publish to Production when ready).
+2. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
+   - Application type: **Web application**.
+   - **Authorized JavaScript origins:**
+     - `http://localhost:3000` (for local dev)
+     - `https://<your-vercel-domain>` (for production)
+   - **Authorized redirect URIs (exact match required):**
+     - `http://localhost:3000/api/auth/callback/google`
+     - `https://<your-vercel-domain>/api/auth/callback/google`
+3. Copy the **Client ID** and **Client Secret** into Vercel (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`) — and locally into `.env.local` if testing locally. Both must be set together.
+4. Redeploy, sign in with your existing email and password, open **Settings → Preferences**, click **Connect Google account**, approve the Google consent screen, and verify the **Google connected** badge appears. Your email/password sign-in remains active.
+
+---
+
+## 10. Rollback Procedures
 
 - **Bad code / failed release:** In Vercel → **Deployments**, click the previous healthy deployment → **Promote to Production** (instant rollback).
 - **Emergency storage rollback to local browser keys:** Set `STORAGE_MODE=local` in Vercel env vars and redeploy. **Caveat:** edits made in PostgreSQL after switching to `database` mode will **not** appear in `localStorage` — export DB JSON first if possible.
@@ -169,7 +193,7 @@ Remove-Item Env:DIRECT_URL, Env:DATABASE_URL -ErrorAction SilentlyContinue
 
 ---
 
-## 10. Known Open Pre-Deploy Items
+## 11. Known Open Pre-Deploy Items
 
 - **`#17` (Shared Rate Limiting):** Code complete (auth + assistant + YouTube + writes all backed by Upstash Redis; fail-closed `503` in production without Redis). Close `#17` once Upstash is provisioned and Step 6 of the smoke test passes.
 - **`#21` (`npm audit`):** 4 high severity advisories inside `prisma@7.10.1` (`effect <=3.22.0` ReDoS via `@prisma/config`, `mysql2 <=3.24.6` SQLi unused on PostgreSQL). Only available fix is breaking upgrade `prisma@8.0.2` (`npm audit fix --force`, **not applied**). Re-evaluate when Prisma publishes a 7.x patch or when planning a dedicated Prisma 8 upgrade.

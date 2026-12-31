@@ -6,6 +6,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import {
   getAuthBaseUrl,
   getAuthSecret,
+  getGoogleOAuthConfig,
   isPublicSignupEnabled,
 } from "@/lib/env";
 import { getPrisma } from "@/lib/server/db";
@@ -13,18 +14,24 @@ import { getPrisma } from "@/lib/server/db";
 export const DEFAULT_SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 7; // 7 days
 export const DEFAULT_SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24; // 1 day
 
+export interface GoogleProviderCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
 export interface CreateCourseTrackAuthOptions {
   secret?: string;
   baseURL?: string;
   disableSignUp?: boolean;
   sessionExpiresIn?: number;
   includeNextCookies?: boolean;
+  google?: GoogleProviderCredentials | null;
 }
 
 /**
  * Creates a Better Auth instance bound to the given PrismaClient.
  * Parameterized so integration tests can verify disableSignUp, expiry,
- * sign-out, and invalid credentials against coursetrack_test.
+ * sign-out, invalid credentials, and Google OAuth linking against coursetrack_test.
  */
 export function createCourseTrackAuth(
   prisma: PrismaClient,
@@ -32,6 +39,8 @@ export function createCourseTrackAuth(
 ) {
   const baseURL = options.baseURL ?? getAuthBaseUrl();
   const disableSignUp = options.disableSignUp ?? !isPublicSignupEnabled();
+  const googleCredentials =
+    options.google === undefined ? getGoogleOAuthConfig() : options.google;
 
   return betterAuth({
     database: prismaAdapter(prisma, {
@@ -46,6 +55,34 @@ export function createCourseTrackAuth(
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },
+    ...(googleCredentials
+      ? {
+          socialProviders: {
+            google: {
+              clientId: googleCredentials.clientId,
+              clientSecret: googleCredentials.clientSecret,
+              // Never create a new account via Google when public signup is off.
+              disableImplicitSignUp: disableSignUp,
+              disableSignUp,
+              // Request only basic profile and email access (no duplicates).
+              disableDefaultScope: true,
+              scope: ["openid", "email", "profile"],
+              includeGrantedScopes: false,
+            },
+          },
+        }
+      : {}),
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Never auto-link by email during OAuth sign-in; users explicitly connect
+        // Google from Preferences while signed in, and both sides must be verified
+        // before any email-based linking rule applies.
+        disableImplicitLinking: true,
+        requireLocalEmailVerified: true,
+        allowDifferentEmails: false,
+      },
+    },
     session: {
       expiresIn:
         options.sessionExpiresIn ?? DEFAULT_SESSION_EXPIRES_IN_SECONDS,
@@ -59,8 +96,6 @@ export function createCourseTrackAuth(
     },
     advanced: {
       // Enable Secure cookies whenever the configured baseURL uses HTTPS.
-      // Using baseURL (not only NODE_ENV) keeps local `next start` on http://localhost working
-      // while ensuring all HTTPS deployments set Secure cookies.
       useSecureCookies: baseURL.startsWith("https://"),
     },
     plugins: options.includeNextCookies === false ? [] : [nextCookies()],

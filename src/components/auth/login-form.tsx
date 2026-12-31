@@ -4,20 +4,31 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
+import { getGoogleAuthErrorMessage } from "@/lib/auth/oauth-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 interface LoginFormProps {
   nextPath: string;
   publicSignupEnabled: boolean;
+  googleAuthEnabled?: boolean;
+  oauthErrorCode?: string | null;
 }
 
-export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
+export function LoginForm({
+  nextPath,
+  publicSignupEnabled,
+  googleAuthEnabled = false,
+  oauthErrorCode = null,
+}: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    getGoogleAuthErrorMessage(oauthErrorCode),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,6 +52,11 @@ export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
           setError(
             "Database is currently unavailable. Please check PostgreSQL and try again.",
           );
+        } else if (result.error.status === 429) {
+          setError(
+            result.error.message ||
+              "Too many sign-in attempts. Please wait a moment and try again.",
+          );
         } else {
           setError(result.error.message || "Invalid email or password.");
         }
@@ -56,6 +72,31 @@ export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
     }
   }
 
+  async function handleGoogleSignIn() {
+    setError(null);
+    setIsGoogleLoading(true);
+    try {
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: nextPath,
+        errorCallbackURL: "/login",
+      });
+      if (result?.error) {
+        setError(
+          getGoogleAuthErrorMessage(result.error.code) ||
+            result.error.message ||
+            "Google sign-in failed. Please try again.",
+        );
+        setIsGoogleLoading(false);
+      }
+    } catch {
+      setError("Unable to start Google sign-in. Please try again.");
+      setIsGoogleLoading(false);
+    }
+  }
+
+  const busy = isSubmitting || isGoogleLoading;
+
   return (
     <div className="w-full max-w-sm bg-surface border border-border rounded-lg p-6 sm:p-8 flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
@@ -69,7 +110,9 @@ export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
         </div>
         <h1 className="text-title-lg text-on-surface">Sign in</h1>
         <p className="text-body-sm text-text-secondary">
-          Sign in with your CourseTrack email and password.
+          {googleAuthEnabled
+            ? "Sign in with your email and password or connected Google account."
+            : "Sign in with your CourseTrack email and password."}
         </p>
       </div>
 
@@ -89,7 +132,7 @@ export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            disabled={isSubmitting}
+            disabled={busy}
             required
           />
         </div>
@@ -109,7 +152,7 @@ export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter your password"
-            disabled={isSubmitting}
+            disabled={busy}
             required
           />
         </div>
@@ -126,12 +169,49 @@ export function LoginForm({ nextPath, publicSignupEnabled }: LoginFormProps) {
         <Button
           type="submit"
           variant="default"
-          disabled={isSubmitting}
+          disabled={busy}
           className="w-full justify-center"
         >
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+
+      {googleAuthEnabled && (
+        <div className="flex flex-col gap-3">
+          <div className="relative flex items-center justify-center">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <span className="relative bg-surface px-2 text-label-sm text-text-secondary">
+              or
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void handleGoogleSignIn()}
+            className="w-full justify-center gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              className="w-4 h-4 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+            >
+              <path d="M21 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.1c-.2 1.2-.9 2.2-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7.2Z" />
+              <path d="M12 21c2.5 0 4.6-.8 6.2-2.2l-3.1-2.4c-.8.6-1.9.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H3.7V16C5.3 19.1 8.4 21 12 21Z" />
+              <path d="M6.9 13.5c-.2-.5-.3-1-.3-1.5s.1-1 .3-1.5V8H3.7C3.2 9.2 3 10.6 3 12s.2 2.8.7 4l3.2-2.5Z" />
+              <path d="M12 6.7c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.9 14.5 3 12 3 8.4 3 5.3 4.9 3.7 8l3.2 2.5C7.6 8.3 9.6 6.7 12 6.7Z" />
+            </svg>
+            <span>
+              {isGoogleLoading ? "Redirecting to Google..." : "Continue with Google"}
+            </span>
+          </Button>
+        </div>
+      )}
 
       <div className="border-t border-border pt-4 text-body-sm text-text-secondary">
         {publicSignupEnabled ? (
