@@ -13,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { useStorageMode } from "@/hooks/use-storage-mode";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -137,6 +138,7 @@ function extractApiError(payload: unknown, fallback: string): string {
 }
 
 export function DataTransferView() {
+  const storageMode = useStorageMode();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Current browser snapshot state
@@ -462,7 +464,7 @@ export function DataTransferView() {
     <div className="flex flex-col gap-6 pb-8">
       <PageHeader
         title="Data Transfer"
-        description="Back up browser storage, preview and import into your signed-in PostgreSQL account, and verify field-by-field fidelity. Existing screens continue reading browser storage, and import never deletes browser data."
+        description="Back up browser storage, preview and import into your signed-in PostgreSQL account, and verify field-by-field fidelity. Import never modifies or deletes your browser keys."
         actions={
           <Button
             type="button"
@@ -478,6 +480,26 @@ export function DataTransferView() {
           </Button>
         }
       />
+
+      <div
+        role="status"
+        className="flex items-start gap-2.5 px-4 py-3 rounded-md border border-border bg-surface-subtle text-body-sm text-on-surface"
+      >
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">
+              Active storage mode:
+            </span>
+            <Badge variant={storageMode === "database" ? "default" : "outline"}>
+              {storageMode === "database" ? "Database (PostgreSQL)" : "Local (browser storage)"}
+            </Badge>
+          </div>
+          <p className="text-text-secondary">
+            Data Transfer always reads your existing <code className="font-mono text-label-sm">coursetrack:*:v1</code> browser keys without changing or deleting them. Rolling back via <code className="font-mono text-label-sm">STORAGE_MODE=local</code> will <strong className="text-on-surface">not</strong> include edits made in the database after the switch — download <strong className="text-on-surface">Export Database JSON</strong> (Step 5) first if you want a copy of those edits.
+          </p>
+        </div>
+      </div>
 
       {snapshotError && (
         <div

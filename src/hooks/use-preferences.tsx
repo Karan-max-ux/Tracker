@@ -4,10 +4,17 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
+import { useStorageMode } from "@/hooks/use-storage-mode";
+import {
+  ApiClientError,
+  apiFetch,
+  getApiErrorMessage,
+} from "@/lib/api-client";
 import { WEEKDAY_ORDER } from "@/lib/availability-service";
 import {
   PREFERENCES_STORAGE_KEY,
@@ -18,15 +25,19 @@ import {
 import { readFromStorage, writeToStorage } from "@/lib/storage";
 import type {
   PreferencesConfig,
+  PreferencesFieldErrors,
   PreferencesSaveResult,
 } from "@/types/preferences";
 
 interface PreferencesContextValue {
   preferences: PreferencesConfig;
   isHydrated: boolean;
+  isLoading: boolean;
+  loadError: string | null;
   storageError: string | null;
-  savePreferences: (next: PreferencesConfig) => PreferencesSaveResult;
-  resetPreferences: () => void;
+  savePreferences: (next: PreferencesConfig) => Promise<PreferencesSaveResult>;
+  resetPreferences: () => Promise<boolean>;
+  reload: () => Promise<void>;
   clearStorageError: () => void;
 }
 
@@ -108,7 +119,45 @@ function subscribeNoop() {
   return () => {};
 }
 
-export function PreferencesProvider({
+function toStrictPreferencesPayload(config: PreferencesConfig) {
+  return {
+    version: 1 as const,
+    displayName: config.displayName.trim(),
+    timeZone: config.timeZone,
+    dateFormat: config.dateFormat,
+    weekStartDay: config.weekStartDay,
+    dailyTargetMinutes: config.dailyTargetMinutes,
+    weeklyTargetMinutes: config.weeklyTargetMinutes,
+    preferredStudyDays: WEEKDAY_ORDER.filter((day) =>
+      config.preferredStudyDays.includes(day),
+    ),
+    minSessionMinutes: config.minSessionMinutes,
+    preferredSessionMinutes: config.preferredSessionMinutes,
+    maxSessionMinutes: config.maxSessionMinutes,
+    shortBreakMinutes: config.shortBreakMinutes,
+    longBreakMinutes: config.longBreakMinutes,
+    longBreakFrequency: config.longBreakFrequency,
+    preferredStartTime: config.preferredStartTime,
+    preferredEndTime: config.preferredEndTime,
+    studyTimePreference: config.studyTimePreference,
+    focusPreference: config.focusPreference,
+    schedulingStrategy: config.schedulingStrategy,
+    allowMultipleSessionsPerDay: config.allowMultipleSessionsPerDay,
+    allowWeekendStudy: config.allowWeekendStudy,
+    defaultCoursePriority: config.defaultCoursePriority,
+    notifications: {
+      "daily-reminders": config.notifications["daily-reminders"],
+      "deadline-reminders": config.notifications["deadline-reminders"],
+      "missed-task-reminders": config.notifications["missed-task-reminders"],
+      "revision-reminders": config.notifications["revision-reminders"],
+      "weekly-summary": config.notifications["weekly-summary"],
+    },
+    theme: "light" as const,
+    density: config.density,
+  };
+}
+
+function PreferencesLocalProvider({
   children,
 }: {
   children: React.ReactNode;
@@ -125,7 +174,7 @@ export function PreferencesProvider({
   );
   const [storageError, setStorageError] = useState<string | null>(null);
 
-  const commit = useCallback((nextConfig: PreferencesConfig) => {
+  const commit = useCallback((nextConfig: PreferencesConfig): boolean => {
     const normalized: PreferencesConfig = {
       ...nextConfig,
       displayName: nextConfig.displayName.trim(),
@@ -143,10 +192,11 @@ export function PreferencesProvider({
     }
     setStorageError(error);
     emitChange();
+    return error === null;
   }, []);
 
   const savePreferences = useCallback(
-    (next: PreferencesConfig): PreferencesSaveResult => {
+    async (next: PreferencesConfig): Promise<PreferencesSaveResult> => {
       const fieldErrors = validatePreferencesConfig(next);
       if (Object.keys(fieldErrors).length > 0) {
         const first =
@@ -155,15 +205,23 @@ export function PreferencesProvider({
         return { ok: false, error: first, fieldErrors };
       }
 
-      commit(next);
-      return { ok: true };
+      const ok = commit(next);
+      return ok
+        ? { ok: true }
+        : { ok: false, error: "Unable to save preferences.", fieldErrors: {} };
     },
     [commit],
   );
 
-  const resetPreferences = useCallback(() => {
-    commit(createDefaultPreferencesConfig());
-  }, [commit]);
+  const resetPreferences = useCallback(
+    async () => commit(createDefaultPreferencesConfig()),
+    [commit],
+  );
+
+  const reload = useCallback(async () => {
+    cachedRaw = undefined;
+    emitChange();
+  }, []);
 
   const clearStorageError = useCallback(() => setStorageError(null), []);
 
@@ -171,9 +229,12 @@ export function PreferencesProvider({
     () => ({
       preferences,
       isHydrated,
+      isLoading: false,
+      loadError: null,
       storageError,
       savePreferences,
       resetPreferences,
+      reload,
       clearStorageError,
     }),
     [
@@ -182,6 +243,7 @@ export function PreferencesProvider({
       storageError,
       savePreferences,
       resetPreferences,
+      reload,
       clearStorageError,
     ],
   );
@@ -190,6 +252,139 @@ export function PreferencesProvider({
     <PreferencesContext.Provider value={value}>
       {children}
     </PreferencesContext.Provider>
+  );
+}
+
+function PreferencesDatabaseProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [preferences, setPreferences] = useState<PreferencesConfig>(
+    SERVER_DEFAULT_PREFERENCES,
+  );
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const data = await apiFetch<{
+        ok: true;
+        preferences: PreferencesConfig;
+      }>("/api/preferences");
+      setPreferences(data.preferences);
+    } catch (error) {
+      setLoadError(getApiErrorMessage(error, "Failed to load preferences."));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiFetch<{ ok: true; preferences: PreferencesConfig }>(
+      "/api/preferences",
+    )
+      .then((data) => {
+        if (cancelled) return;
+        setPreferences(data.preferences);
+        setLoadError(null);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setLoadError(getApiErrorMessage(error, "Failed to load preferences."));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const savePreferences = useCallback(
+    async (next: PreferencesConfig): Promise<PreferencesSaveResult> => {
+      setStorageError(null);
+      try {
+        const data = await apiFetch<{
+          ok: true;
+          preferences: PreferencesConfig;
+        }>("/api/preferences", {
+          method: "PUT",
+          body: JSON.stringify(toStrictPreferencesPayload(next)),
+        });
+        setPreferences(data.preferences);
+        return { ok: true };
+      } catch (error) {
+        const message = getApiErrorMessage(
+          error,
+          "Failed to save preferences.",
+        );
+        setStorageError(message);
+        return {
+          ok: false,
+          error: message,
+          fieldErrors:
+            error instanceof ApiClientError && error.fieldErrors
+              ? (error.fieldErrors as PreferencesFieldErrors)
+              : {},
+        };
+      }
+    },
+    [],
+  );
+
+  const resetPreferences = useCallback(async (): Promise<boolean> => {
+    const result = await savePreferences(createDefaultPreferencesConfig());
+    return result.ok;
+  }, [savePreferences]);
+
+  const clearStorageError = useCallback(() => setStorageError(null), []);
+
+  const value = useMemo<PreferencesContextValue>(
+    () => ({
+      preferences,
+      isHydrated: !isLoading,
+      isLoading,
+      loadError,
+      storageError,
+      savePreferences,
+      resetPreferences,
+      reload,
+      clearStorageError,
+    }),
+    [
+      preferences,
+      isLoading,
+      loadError,
+      storageError,
+      savePreferences,
+      resetPreferences,
+      reload,
+      clearStorageError,
+    ],
+  );
+
+  return (
+    <PreferencesContext.Provider value={value}>
+      {children}
+    </PreferencesContext.Provider>
+  );
+}
+
+export function PreferencesProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const mode = useStorageMode();
+  return mode === "database" ? (
+    <PreferencesDatabaseProvider>{children}</PreferencesDatabaseProvider>
+  ) : (
+    <PreferencesLocalProvider>{children}</PreferencesLocalProvider>
   );
 }
 

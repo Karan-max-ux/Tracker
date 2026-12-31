@@ -189,10 +189,10 @@ export function CalendarView() {
     });
   }
 
-  function handleCreate(
+  async function handleCreate(
     input: CreateStudySessionInput,
-  ): StudySessionMutationResult {
-    const result = createSession(input, { validCourseIds, validTaskIds });
+  ): Promise<StudySessionMutationResult> {
+    const result = await createSession(input, { validCourseIds, validTaskIds });
     if (result.ok) {
       setCreateDefaults(null);
       setSelectedDateOverride(result.session.date);
@@ -201,11 +201,11 @@ export function CalendarView() {
     return result;
   }
 
-  function handleUpdate(
+  async function handleUpdate(
     sessionId: string,
     patch: UpdateStudySessionInput,
-  ): StudySessionMutationResult {
-    const result = updateSession(sessionId, patch, {
+  ): Promise<StudySessionMutationResult> {
+    const result = await updateSession(sessionId, patch, {
       validCourseIds,
       validTaskIds,
     });
@@ -217,8 +217,8 @@ export function CalendarView() {
     return result;
   }
 
-  function handleComplete(sessionId: string) {
-    const result = completeSession(sessionId);
+  async function handleComplete(sessionId: string) {
+    const result = await completeSession(sessionId);
     if (result.ok) {
       setFeedback(`Marked "${result.session.title}" as completed.`);
     } else {
@@ -226,8 +226,8 @@ export function CalendarView() {
     }
   }
 
-  function handleCancel(sessionId: string) {
-    const result = cancelSession(sessionId);
+  async function handleCancel(sessionId: string) {
+    const result = await cancelSession(sessionId);
     if (result.ok) {
       setFeedback(`Cancelled "${result.session.title}".`);
     } else {
@@ -235,8 +235,8 @@ export function CalendarView() {
     }
   }
 
-  function handleReopen(sessionId: string) {
-    const result = reopenSession(sessionId);
+  async function handleReopen(sessionId: string) {
+    const result = await reopenSession(sessionId);
     if (result.ok) {
       setFeedback(`Moved "${result.session.title}" back to scheduled.`);
     } else {
@@ -244,11 +244,15 @@ export function CalendarView() {
     }
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!sessionToDelete) return;
     const title = sessionToDelete.title;
     const deletedId = sessionToDelete.id;
-    deleteSession(deletedId);
+    const ok = await deleteSession(deletedId);
+    if (!ok) {
+      setSessionToDelete(null);
+      return;
+    }
     setSessionToDelete(null);
     if (sessionToViewId === deletedId) setSessionToViewId(null);
     setFeedback(`Deleted session "${title}".`);

@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import {
   MAX_CONVERSATIONS,
   MAX_MESSAGES_PER_CONVERSATION,
@@ -248,6 +248,64 @@ export async function appendMessageForUser(
     return tx.assistantConversation.update({
       where: { id: existing.id },
       data: { title: nextTitle, updatedAt: new Date() },
+      include: CONVERSATION_INCLUDE,
+    });
+  });
+
+  return mapDbConversation(updated);
+}
+
+export interface UpdateMessageInput {
+  content?: string;
+  status?: AssistantMessageStatus;
+  sourceMode?: AssistantSourceMode | null;
+  errorMessage?: string | null;
+  planCard?: AssistantPlanCard | null;
+  actionProposals?: AssistantActionProposal[] | null;
+}
+
+export async function updateMessageForUser(
+  prisma: PrismaClient,
+  userId: string,
+  conversationId: string,
+  messageId: string,
+  input: UpdateMessageInput,
+): Promise<AssistantConversation> {
+  const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.assistantMessage.findFirst({
+      where: { id: messageId, conversationId, userId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new ApiServiceError(404, "NOT_FOUND", "Message not found.");
+    }
+
+    const data: Prisma.AssistantMessageUpdateInput = {};
+    if (input.content !== undefined) data.content = input.content.trim();
+    if (input.status !== undefined) data.status = input.status;
+    if (input.sourceMode !== undefined) data.sourceMode = input.sourceMode;
+    if (input.errorMessage !== undefined) data.errorMessage = input.errorMessage;
+    if (input.planCard !== undefined) {
+      data.planCardJson =
+        input.planCard === null
+          ? Prisma.DbNull
+          : (input.planCard as unknown as Prisma.InputJsonValue);
+    }
+    if (input.actionProposals !== undefined) {
+      data.actionProposalsJson =
+        input.actionProposals === null
+          ? Prisma.DbNull
+          : (input.actionProposals as unknown as Prisma.InputJsonValue);
+    }
+
+    await tx.assistantMessage.update({
+      where: { id: existing.id },
+      data,
+    });
+
+    return tx.assistantConversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
       include: CONVERSATION_INCLUDE,
     });
   });

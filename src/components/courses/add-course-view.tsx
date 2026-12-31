@@ -334,15 +334,28 @@ export function AddCourseView({
     }
   }
 
-  function handleConfirmImportedCourse(input: CreateCourseInput) {
+  async function handleConfirmImportedCourse(input: CreateCourseInput) {
     if (isConfirmingImport) return;
     const checked = detection ?? detectCoursePlatformUrl(input.courseUrl ?? "");
     if (checked.valid && findDuplicateCourse(checked, courses)) {
       return;
     }
     setIsConfirmingImport(true);
-    const created = createCourse(input);
-    router.push(`/courses/${created.id}`);
+    setImportError(null);
+    try {
+      const created = await createCourse(input);
+      router.push(`/courses/${created.id}`);
+    } catch (error) {
+      setImportError({
+        code: "COURSE_CREATE_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to save imported course. Please try again.",
+        retryable: true,
+      });
+      setIsConfirmingImport(false);
+    }
   }
 
   const effectivePlatformLabel =

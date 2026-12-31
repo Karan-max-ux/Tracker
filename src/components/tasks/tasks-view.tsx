@@ -106,23 +106,26 @@ export function TasksView() {
     setSortBy("dueDate");
   }
 
-  function handleCreateTask(input: CreateTaskInput) {
-    const created = createTask(input);
+  async function handleCreateTask(input: CreateTaskInput) {
+    const created = await createTask(input);
+    if (!created) return;
     setIsCreateOpen(false);
     setFeedback(`Created task "${created.title}".`);
   }
 
-  function handleUpdateTask(taskId: string, patch: UpdateTaskInput) {
-    updateTask(taskId, patch);
+  async function handleUpdateTask(taskId: string, patch: UpdateTaskInput) {
+    const ok = await updateTask(taskId, patch);
+    if (!ok) return;
     setTaskToEdit(null);
     setFeedback("Task updated.");
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!taskToDelete) return;
     const title = taskToDelete.title;
-    deleteTask(taskToDelete.id);
+    const ok = await deleteTask(taskToDelete.id);
     setTaskToDelete(null);
+    if (!ok) return;
     setFeedback(`Deleted task "${title}".`);
   }
 

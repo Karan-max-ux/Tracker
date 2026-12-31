@@ -187,8 +187,8 @@ export function AvailabilityView() {
     setDayErrors((prev) => ({ ...prev, [dayKey]: undefined }));
   }
 
-  function handleSaveAvailability() {
-    const result = saveWeeklyAvailability(weekly);
+  async function handleSaveAvailability() {
+    const result = await saveWeeklyAvailability(weekly);
     if (!result.ok) {
       setDayErrors(result.dayErrors);
       setErrorBanner(result.error);
@@ -202,10 +202,10 @@ export function AvailabilityView() {
     setFeedback("Weekly study availability saved.");
   }
 
-  function handleCreateCommitment(
+  async function handleCreateCommitment(
     input: CommitmentInput,
-  ): CommitmentMutationResult {
-    const result = addCommitment(input);
+  ): Promise<CommitmentMutationResult> {
+    const result = await addCommitment(input);
     if (result.ok) {
       setIsCreateCommitmentOpen(false);
       setFeedback(`Added commitment "${result.commitment.title}".`);
@@ -213,13 +213,13 @@ export function AvailabilityView() {
     return result;
   }
 
-  function handleUpdateCommitment(
+  async function handleUpdateCommitment(
     input: CommitmentInput,
-  ): CommitmentMutationResult {
+  ): Promise<CommitmentMutationResult> {
     if (!commitmentToEdit) {
       return { ok: false, error: "Commitment not found.", fieldErrors: {} };
     }
-    const result = updateCommitment(commitmentToEdit.id, input);
+    const result = await updateCommitment(commitmentToEdit.id, input);
     if (result.ok) {
       setCommitmentToEdit(null);
       setFeedback(`Updated commitment "${result.commitment.title}".`);
@@ -227,8 +227,8 @@ export function AvailabilityView() {
     return result;
   }
 
-  function handleToggleCommitment(id: string) {
-    const result = toggleCommitmentEnabled(id);
+  async function handleToggleCommitment(id: string) {
+    const result = await toggleCommitmentEnabled(id);
     if (!result.ok) {
       setErrorBanner(result.error);
       setFeedback(null);
@@ -240,20 +240,22 @@ export function AvailabilityView() {
     }
   }
 
-  function handleConfirmDeleteCommitment() {
+  async function handleConfirmDeleteCommitment() {
     if (!commitmentToDelete) return;
     const title = commitmentToDelete.title;
-    deleteCommitment(commitmentToDelete.id);
+    const ok = await deleteCommitment(commitmentToDelete.id);
     setCommitmentToDelete(null);
+    if (!ok) return;
     setFeedback(`Deleted commitment "${title}".`);
   }
 
-  function handleConfirmReset() {
-    resetAvailability();
+  async function handleConfirmReset() {
+    const ok = await resetAvailability();
+    setIsResetConfirmOpen(false);
+    if (!ok) return;
     setDraftWeeklyOverride(null);
     setDayErrors({});
     setErrorBanner(null);
-    setIsResetConfirmOpen(false);
     setFeedback("Availability and commitments reset to defaults.");
   }
 

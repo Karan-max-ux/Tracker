@@ -8,6 +8,10 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import {
+  StoreErrorBanner,
+  StoreLoadingState,
+} from "@/components/ui/store-status-notice";
 import { useCourses } from "@/hooks/use-courses";
 import type { CourseRecord } from "@/types/course";
 import { CourseCard } from "./course-card";
@@ -15,8 +19,16 @@ import { CourseCard } from "./course-card";
 type SortOption = "recent" | "progress" | "deadline";
 
 export function CoursesView() {
-  const { courses, summary, storageError, clearStorageError, deleteCourse } =
-    useCourses();
+  const {
+    courses,
+    summary,
+    isLoading,
+    loadError,
+    storageError,
+    reload,
+    clearStorageError,
+    deleteCourse,
+  } = useCourses();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [platformFilter, setPlatformFilter] = useState("all");
@@ -87,10 +99,14 @@ export function CoursesView() {
     setSortBy("recent");
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!courseToDelete) return;
     const deletedTitle = courseToDelete.title;
-    deleteCourse(courseToDelete.id);
+    const ok = await deleteCourse(courseToDelete.id);
+    if (!ok) {
+      setCourseToDelete(null);
+      return;
+    }
     setCourseToDelete(null);
     setFeedbackMessage(`Deleted "${deletedTitle}".`);
   }
@@ -107,6 +123,14 @@ export function CoursesView() {
           </Link>
         }
       />
+
+      {loadError && (
+        <StoreErrorBanner message={loadError} onRetry={() => void reload()} />
+      )}
+
+      {isLoading && courses.length === 0 && (
+        <StoreLoadingState label="Loading courses..." />
+      )}
 
       {storageError && (
         <div

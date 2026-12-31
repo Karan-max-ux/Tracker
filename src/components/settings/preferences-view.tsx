@@ -101,8 +101,8 @@ export function PreferencesView() {
     setErrorBanner(null);
   }
 
-  function handleSave() {
-    const result = savePreferences(draft);
+  async function handleSave() {
+    const result = await savePreferences(draft);
     if (!result.ok) {
       setErrors(result.fieldErrors);
       setErrorBanner(result.error);
@@ -116,12 +116,13 @@ export function PreferencesView() {
     setFeedback("Preferences saved.");
   }
 
-  function handleConfirmReset() {
-    resetPreferences();
+  async function handleConfirmReset() {
+    const ok = await resetPreferences();
+    setIsResetConfirmOpen(false);
+    if (!ok) return;
     setDraftOverride(null);
     setErrors({});
     setErrorBanner(null);
-    setIsResetConfirmOpen(false);
     setFeedback("Preferences reset to defaults.");
   }
 

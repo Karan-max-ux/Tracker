@@ -48,7 +48,10 @@ export function IntegrationsView() {
     integrations,
     preferences,
     isHydrated,
+    isLoading,
+    loadError,
     storageError,
+    reload,
     setPreferredImportPlatform,
     setAutoDetectPlatformFromUrl,
     setShowManualFallbackTips,
@@ -90,6 +93,35 @@ export function IntegrationsView() {
         title="Integrations"
         description="Review platform capabilities, honest connection requirements, and local URL import preferences."
       />
+
+      {loadError && (
+        <div
+          role="alert"
+          className="bg-surface border border-primary rounded-md p-4 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 text-body-sm text-on-surface">
+            <AlertCircle
+              className="w-4 h-4 shrink-0 stroke-[1.75]"
+              aria-hidden="true"
+            />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void reload()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {isLoading && (
+        <p className="text-body-sm text-text-secondary" role="status">
+          Loading integration preferences...
+        </p>
+      )}
 
       {storageError && (
         <div

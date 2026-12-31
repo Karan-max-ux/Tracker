@@ -442,3 +442,14 @@ export const updateAssistantConversationSchema = z
     title: z.string().trim().min(1, "Conversation title is required.").max(120),
   })
   .strict();
+
+export const updateAssistantMessageSchema = z
+  .object({
+    content: z.string().trim().max(8000).optional(),
+    status: z.enum(ASSISTANT_MESSAGE_STATUSES).optional(),
+    sourceMode: z.enum(ASSISTANT_SOURCE_MODES).nullable().optional(),
+    errorMessage: z.string().trim().max(1000).nullable().optional(),
+    planCard: assistantPlanCardSchema.nullable().optional(),
+    actionProposals: z.array(assistantActionProposalSchema).max(5).nullable().optional(),
+  })
+  .strict();
