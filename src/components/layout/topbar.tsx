@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Menu, Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Menu } from "lucide-react";
 import { ROUTE_META } from "@/data/mock/navigation";
-import { MOCK_USER } from "@/data/mock/dashboard";
 import { useCourses } from "@/hooks/use-courses";
 import { usePreferences } from "@/hooks/use-preferences";
 import { getInitialsFromName } from "@/lib/preferences-service";
+import { TopbarNotifications } from "./topbar-notifications";
+import { TopbarSearch } from "./topbar-search";
 
 interface TopbarProps {
   onOpenDrawer: () => void;
@@ -83,45 +83,21 @@ export function Topbar({
               </span>
             </span>
           ))}
-          <h1 className="font-title text-title-md text-on-surface truncate">
+          <span
+            aria-current="page"
+            className="font-title text-title-md text-on-surface truncate"
+          >
             {meta.title}
-          </h1>
+          </span>
         </nav>
       </div>
 
       <div className="flex items-center gap-3 shrink-0">
         {meta.showSearch && (
-          <div className="relative hidden sm:flex items-center w-64">
-            <span
-              className="absolute left-3 text-text-secondary pointer-events-none"
-              aria-hidden="true"
-            >
-              <Search className="w-3.5 h-3.5 stroke-[1.75]" />
-            </span>
-            <Input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search courses, tasks..."
-              aria-label="Search courses and tasks"
-              className="pl-8 pr-3"
-            />
-          </div>
+          <TopbarSearch query={searchQuery} onQueryChange={onSearchChange} />
         )}
 
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="relative inline-flex items-center justify-center w-9 h-9 rounded bg-surface border border-border text-on-surface hover:bg-surface-subtle transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-        >
-          <Bell className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
-          {MOCK_USER.hasUnreadNotifications && (
-            <span
-              className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-primary"
-              aria-hidden="true"
-            />
-          )}
-        </button>
+        <TopbarNotifications />
 
         <div
           className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-label-sm shrink-0"

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
 import { X } from "lucide-react";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { Button } from "./button";
 
 interface ConfirmDialogProps {
@@ -23,16 +23,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onCancel]);
+  const dialogRef = useFocusTrap<HTMLDivElement>(open, onCancel);
 
   if (!open) return null;
 
@@ -49,7 +40,11 @@ export function ConfirmDialog({
         onClick={onCancel}
         className="fixed inset-0 bg-primary/25"
       />
-      <div className="relative z-10 w-full max-w-md bg-surface border border-border rounded-md p-6 flex flex-col gap-4">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-md bg-surface border border-border rounded-md p-6 flex flex-col gap-4 focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3">
           <h3
             id="confirm-dialog-title"

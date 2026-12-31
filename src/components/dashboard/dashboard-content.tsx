@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -24,6 +24,10 @@ import {
   getSessionsForWeek,
 } from "@/lib/study-session-service";
 import { isTaskToday } from "@/lib/task-service";
+import {
+  getLocalGreeting,
+  getUpcomingSessionsIncludingToday,
+} from "@/lib/workspace-ui-helpers";
 import type { DashboardStat } from "@/types";
 import { AiRecommendationCard } from "./ai-recommendation-card";
 import { CourseProgressCard } from "./course-progress-card";
@@ -39,6 +43,16 @@ function formatTargetDuration(totalMinutes: number): string {
   return `${hours}h ${String(mins).padStart(2, "0")}m`;
 }
 
+const subscribeClock = (onStoreChange: () => void) => {
+  const timer = window.setInterval(onStoreChange, 60_000);
+  return () => window.clearInterval(timer);
+};
+
+function getLocalTimeSnapshot(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
 export function DashboardContent() {
   const { courses, summary: courseSummary, getCourse } = useCourses();
   const {
@@ -49,6 +63,16 @@ export function DashboardContent() {
   } = useTasks();
   const { sessions, todayDate: sessionTodayDate } = useStudySessions();
   const { preferences } = usePreferences();
+
+  const currentTimeHHmm = useSyncExternalStore(
+    subscribeClock,
+    getLocalTimeSnapshot,
+    () => "",
+  );
+  const currentHour = currentTimeHHmm
+    ? Number(currentTimeHHmm.slice(0, 2))
+    : null;
+  const greeting = getLocalGreeting(currentHour);
 
   const activeToday = todayDate || sessionTodayDate;
   const dateBadge = activeToday ? formatShortDateBadge(activeToday) : undefined;
@@ -90,13 +114,15 @@ export function DashboardContent() {
     };
   }, [sessions, activeToday]);
 
-  const upcomingScheduledSessions = useMemo(() => {
-    if (!activeToday) return [];
-    return sessions.filter(
-      (session) =>
-        session.status === "Scheduled" && session.date > activeToday,
-    );
-  }, [sessions, activeToday]);
+  const upcomingScheduledSessions = useMemo(
+    () =>
+      getUpcomingSessionsIncludingToday(
+        sessions,
+        activeToday,
+        currentTimeHHmm,
+      ),
+    [sessions, activeToday, currentTimeHHmm],
+  );
 
   const stats: DashboardStat[] = useMemo(
     () => [
@@ -177,7 +203,7 @@ export function DashboardContent() {
   return (
     <>
       <PageHeader
-        title="Good morning!"
+        title={greeting}
         dateBadge={dateBadge}
         description="Here's your learning overview for today."
         actions={

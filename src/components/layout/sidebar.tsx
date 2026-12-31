@@ -128,10 +128,11 @@ export function SidebarContent({
 
       {/* User Profile Footer */}
       <div className="p-4 border-t border-border">
-        <button
-          type="button"
+        <Link
+          href="/settings/preferences"
+          onClick={onNavigate}
           className="w-full flex items-center justify-between gap-2.5 p-2 rounded hover:bg-surface-subtle transition-colors duration-[120ms] ease-out text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-          aria-label={`${displayName}, ${MOCK_USER.workspaceLabel}`}
+          aria-label={`${displayName}, ${MOCK_USER.workspaceLabel}. Open preferences`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-label-sm shrink-0">
@@ -150,7 +151,7 @@ export function SidebarContent({
             className="w-4 h-4 text-text-secondary shrink-0 stroke-[1.75]"
             aria-hidden="true"
           />
-        </button>
+        </Link>
       </div>
     </div>
   );

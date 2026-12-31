@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertCircle, X } from "lucide-react";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -53,19 +54,12 @@ export function TaskDialog({
     task?.durationMinutes ? String(task.durationMinutes) : "",
   );
   const [errors, setErrors] = useState<TaskFormErrors>({});
+  const dialogRef = useFocusTrap<HTMLDivElement>(true, onClose);
 
   // Check if the task's previously linked course was deleted
   const hasOrphanedCourse =
     Boolean(task?.courseId) &&
     !courses.some((course) => course.id === task?.courseId);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
 
   function validate(): boolean {
     const nextErrors: TaskFormErrors = {};
@@ -131,7 +125,11 @@ export function TaskDialog({
         className="fixed inset-0 bg-primary/25"
       />
 
-      <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface border border-border rounded-md p-6 flex flex-col gap-5 focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <h3

@@ -271,9 +271,9 @@ export function CalendarView() {
       <section className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-headline text-headline-lg text-on-surface">
+            <h1 className="font-headline text-headline-lg text-on-surface">
               {headerTitle}
-            </h2>
+            </h1>
             <div className="inline-flex items-center rounded border border-border bg-surface overflow-hidden">
               <button
                 type="button"

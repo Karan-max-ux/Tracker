@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertCircle, X } from "lucide-react";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -61,6 +62,7 @@ export function SessionDialog({
   const [courseId, setCourseId] = useState(session?.courseId ?? "");
   const [taskId, setTaskId] = useState(session?.taskId ?? "");
   const [errors, setErrors] = useState<StudySessionFieldErrors>({});
+  const dialogRef = useFocusTrap<HTMLDivElement>(true, onClose);
 
   const hasOrphanedCourse =
     Boolean(session?.courseId) &&
@@ -68,14 +70,6 @@ export function SessionDialog({
   const hasOrphanedTask =
     Boolean(session?.taskId) &&
     !tasks.some((task) => task.id === session?.taskId);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
 
   function clearError(field: keyof StudySessionFieldErrors) {
     setErrors((prev) => {
@@ -130,7 +124,11 @@ export function SessionDialog({
         className="fixed inset-0 bg-primary/25"
       />
 
-      <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface border border-border rounded-md p-6 flex flex-col gap-5 focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <h3

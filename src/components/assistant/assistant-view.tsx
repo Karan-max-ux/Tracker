@@ -82,6 +82,20 @@ export function AssistantView() {
 
   const inFlightRef = useRef(false);
   const activeActionLocksRef = useRef<Set<string>>(new Set());
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isMobileHistoryOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setIsMobileHistoryOpen(false);
+        historyButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileHistoryOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -520,9 +534,9 @@ export function AssistantView() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-headline text-headline-lg text-on-surface">
+            <h1 className="font-headline text-headline-lg text-on-surface">
               AI Assistant
-            </h2>
+            </h1>
             <Badge variant="subtle">{statusText}</Badge>
           </div>
           <p className="text-body-sm text-text-secondary">
@@ -533,12 +547,14 @@ export function AssistantView() {
 
         <div className="flex items-center gap-2">
           <Button
+            ref={historyButtonRef}
             type="button"
             variant="outline"
             size="sm"
             onClick={() => setIsMobileHistoryOpen((prev) => !prev)}
             className="md:hidden"
             aria-expanded={isMobileHistoryOpen}
+            aria-controls="assistant-mobile-history"
           >
             <History className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
             <span>History</span>
@@ -633,16 +649,24 @@ export function AssistantView() {
 
       {/* Mobile Conversation History Panel */}
       {isMobileHistoryOpen && (
-        <div className="md:hidden bg-surface border border-border rounded-md p-3 flex flex-col gap-2">
+        <div
+          id="assistant-mobile-history"
+          role="region"
+          aria-label="Recent conversations"
+          className="md:hidden bg-surface border border-border rounded-md p-3 flex flex-col gap-2"
+        >
           <div className="flex items-center justify-between px-2">
             <span className="text-label-sm text-text-secondary">
               Recent conversations
             </span>
             <button
               type="button"
-              onClick={() => setIsMobileHistoryOpen(false)}
+              onClick={() => {
+                setIsMobileHistoryOpen(false);
+                historyButtonRef.current?.focus();
+              }}
               aria-label="Close history"
-              className="p-1 rounded text-text-secondary hover:text-on-surface cursor-pointer"
+              className="p-1 rounded text-text-secondary hover:text-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>

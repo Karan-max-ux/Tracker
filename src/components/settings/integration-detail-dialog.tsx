@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import Link from "next/link";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 import {
   BookMarked,
   Calendar,
@@ -43,23 +44,8 @@ export function IntegrationDetailDialog({
   onClose,
 }: IntegrationDetailDialogProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useFocusTrap<HTMLDivElement>(true, onClose);
   const Icon = ICON_MAP[integration.icon];
-
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      previousFocus?.focus();
-    };
-  }, [onClose]);
 
   const supportedCapabilities = integration.capabilitySummary.filter(
     (item) => item.supported,
@@ -81,7 +67,11 @@ export function IntegrationDetailDialog({
         className="fixed inset-0 bg-primary/25"
       />
 
-      <div className="relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto bg-surface border border-border rounded-md p-6 flex flex-col gap-5 focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

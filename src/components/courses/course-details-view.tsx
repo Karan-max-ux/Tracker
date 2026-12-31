@@ -3,7 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BookX, CheckCircle2, Edit2, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BookX,
+  CheckCircle2,
+  Edit2,
+  ExternalLink,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -11,6 +19,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { useCourses } from "@/hooks/use-courses";
 import { usePreferences } from "@/hooks/use-preferences";
+import { useTasks } from "@/hooks/use-tasks";
 import {
   formatDurationLabel,
   formatShortTargetDate,
@@ -19,6 +28,10 @@ import {
   minutesToHours,
 } from "@/lib/course-service";
 import { formatDateWithPreference } from "@/lib/date";
+import {
+  computeRecommendedDailyStudy,
+  isSafeExternalHttpUrl,
+} from "@/lib/workspace-ui-helpers";
 import { cn } from "@/lib/utils";
 import type { UpdateCourseInput } from "@/types/course";
 import { CourseModuleList } from "./course-module-list";
@@ -31,6 +44,7 @@ interface CourseDetailsViewProps {
 export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
   const router = useRouter();
   const { preferences } = usePreferences();
+  const { todayDate } = useTasks();
   const {
     courses,
     getCourse,
@@ -66,9 +80,9 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
             aria-hidden="true"
           />
         </div>
-        <h2 className="font-headline text-headline-md text-on-surface">
+        <h1 className="font-headline text-headline-md text-on-surface">
           Course not found
-        </h2>
+        </h1>
         <p className="text-body-md text-text-secondary max-w-md">
           No course matches the identifier{" "}
           <span className="font-mono text-mono-sm text-on-surface">
@@ -103,6 +117,10 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
     preferences.dateFormat,
   );
   const shortTargetDate = formatShortTargetDate(course.targetDate);
+  const safeCourseUrl = isSafeExternalHttpUrl(course.courseUrl)
+    ? course.courseUrl.trim()
+    : null;
+  const recommendedDailyLabel = computeRecommendedDailyStudy(course, todayDate);
 
   function handleSaveEdit(patch: UpdateCourseInput) {
     updateCourse(courseId, patch);
@@ -145,9 +163,9 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-col gap-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-headline text-headline-lg text-on-surface">
+            <h1 className="font-headline text-headline-lg text-on-surface">
               {course.title}
-            </h2>
+            </h1>
             <Badge
               variant={isUrgent ? "default" : isNotStarted ? "outline" : "subtle"}
             >
@@ -162,6 +180,20 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
             <p className="text-body-sm text-text-secondary max-w-2xl">
               {course.description}
             </p>
+          )}
+          {safeCourseUrl && (
+            <a
+              href={safeCourseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex self-start items-center gap-1.5 text-label-sm text-on-surface hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+            >
+              <span>Open course</span>
+              <ExternalLink
+                className="w-3.5 h-3.5 stroke-[1.75]"
+                aria-hidden="true"
+              />
+            </a>
           )}
         </div>
 
@@ -276,8 +308,8 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
                 <span className="text-text-secondary">
                   Recommended daily study
                 </span>
-                <span className="text-on-surface font-medium tabular-nums">
-                  {course.schedule?.recommendedDaily ?? "45 min / day"}
+                <span className="text-on-surface font-medium tabular-nums text-right">
+                  {recommendedDailyLabel}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
