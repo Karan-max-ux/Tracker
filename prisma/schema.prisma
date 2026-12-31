@@ -1,5 +1,21 @@
-// Prisma 7 schema foundation (Phase 7A).
-// Domain models and auth tables will be added in Phase 7B.
+// CourseTrack — Prisma 7 PostgreSQL Schema (Phase 7B)
+//
+// Date/time convention:
+//   - Calendar dates use CHAR(10) ISO strings ("YYYY-MM-DD") to preserve local
+//     calendar semantics and prevent UTC off-by-one bugs.
+//   - Clock times use CHAR(5) 24-hour strings ("HH:mm").
+//   - Timestamptz(3) is used only for true instants (createdAt, updatedAt,
+//     completedAt, expiresAt).
+//   - StudySession enforces endTime > startTime via SQL CHECK in migration.
+//   - Commitment intentionally omits that constraint to allow overnight ranges
+//     (e.g. 23:00-07:00).
+//
+// Security invariants:
+//   - IntegrationPreference stores non-sensitive UI preferences ONLY (no tokens,
+//     API keys, credentials, or fake connection records).
+//   - Course.canonicalUrl is indexed (non-unique) so shared URLs are warned on
+//     import rather than skipped or merged; Course(userId, slug) is unique.
+//
 // Note: datasource URL lives in prisma.config.ts per Prisma 7.
 
 generator client {
@@ -9,4 +25,393 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth Core Schema (official core models; Better Auth installed in 7C)
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  sessions               Session[]
+  accounts               Account[]
+  courses                Course[]
+  courseModules          CourseModule[]
+  courseLessons          CourseLesson[]
+  tasks                  Task[]
+  studySessions          StudySession[]
+  availabilityDays       AvailabilityDay[]
+  availabilityWindows    AvailabilityWindow[]
+  commitments            Commitment[]
+  preference             UserPreference?
+  assistantConversations AssistantConversation[]
+  assistantMessages      AssistantMessage[]
+  integrationPreference  IntegrationPreference?
+  dataImportRuns         DataImportRun[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime @db.Timestamptz(3)
+  token     String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// Courses, Modules & Lessons (src/types/course.ts & src/types/index.ts)
+// ---------------------------------------------------------------------------
+
+model Course {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug                  String
+  clientId              String?
+  title                 String
+  shortTitle            String
+  description           String   @default("")
+  category              String   @default("")
+  platform              String
+  courseUrl             String   @default("")
+  canonicalUrl          String?
+  thumbnail             String   @default("")
+  instructor            String   @default("")
+  totalDuration         Int      @default(0) // minutes
+  completedDuration     Int      @default(0) // minutes
+  progress              Int      @default(0) // 0..100
+  status                String // "In Progress" | "Not Started" | "Completed" | "Paused"
+  priority              String // "Urgent" | "High" | "Medium" | "Low"
+  isUrgent              Boolean  @default(false)
+  targetDate            String   @db.Char(10) // ISO YYYY-MM-DD
+  icon                  String   @default("code-2") // CourseIconName
+  legacyScheduleJson    Json?
+  legacyAssignmentsJson Json?
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
+
+  modules       CourseModule[]
+  tasks         Task[]
+  studySessions StudySession[]
+
+  @@unique([userId, slug])
+  @@unique([userId, clientId])
+  @@index([userId, status])
+  @@index([userId, canonicalUrl])
+}
+
+model CourseModule {
+  id          String  @id @default(cuid())
+  courseId    String
+  course      Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId    String?
+  title       String
+  order       Int     @default(0)
+  defaultOpen Boolean @default(false)
+
+  lessons CourseLesson[]
+
+  @@unique([courseId, clientId])
+  @@index([courseId, order])
+  @@index([userId])
+}
+
+model CourseLesson {
+  id            String       @id @default(cuid())
+  moduleId      String
+  module        CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId      String?
+  title         String
+  chapter       String? // Optional chapter grouping inside a module
+  order         Int          @default(0)
+  duration      Int          @default(0) // minutes (0 when durationKnown is false)
+  durationKnown Boolean      @default(true) // false preserves unknown duration
+  externalId    String?
+  sourceUrl     String?
+  type          String       @default("Video") // "Video" | "Exercise" | "Project" | "Reading"
+  statusLabel   String?
+  completed     Boolean      @default(false)
+  completedAt   DateTime?    @db.Timestamptz(3)
+
+  @@unique([moduleId, clientId])
+  @@index([moduleId, order])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Tasks (src/types/task.ts)
+// ---------------------------------------------------------------------------
+
+model Task {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId        String?
+  title           String
+  description     String    @default("")
+  status          String // "Pending" | "In Progress" | "Completed"
+  priority        String // "Low" | "Medium" | "High"
+  dueDate         String    @db.Char(10) // ISO YYYY-MM-DD
+  courseId        String?
+  course          Course?   @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  durationMinutes Int?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  completedAt     DateTime? @db.Timestamptz(3)
+
+  studySessions StudySession[]
+
+  @@unique([userId, clientId])
+  @@index([userId, dueDate])
+  @@index([userId, status])
+  @@index([courseId])
+}
+
+// ---------------------------------------------------------------------------
+// Study Sessions (src/types/study-session.ts)
+// SQL CHECK ("endTime" > "startTime") enforced in initial migration.
+// ---------------------------------------------------------------------------
+
+model StudySession {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId    String?
+  title       String
+  description String?
+  courseId    String?
+  course      Course?   @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  taskId      String?
+  task        Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  date        String    @db.Char(10) // Local YYYY-MM-DD
+  startTime   String    @db.Char(5) // Local 24h HH:mm
+  endTime     String    @db.Char(5) // Local 24h HH:mm (> startTime)
+  status      String // "Scheduled" | "Completed" | "Cancelled"
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+
+  @@unique([userId, clientId])
+  @@index([userId, date])
+  @@index([userId, status])
+  @@index([courseId])
+  @@index([taskId])
+}
+
+// ---------------------------------------------------------------------------
+// Availability & Commitments (src/types/availability.ts)
+// Commitment has NO endTime > startTime constraint to support overnight spans.
+// ---------------------------------------------------------------------------
+
+model AvailabilityDay {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day       String // "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+  enabled   Boolean  @default(false) // Neutral default
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  windows AvailabilityWindow[]
+
+  @@unique([userId, day])
+}
+
+model AvailabilityWindow {
+  id                String          @id @default(cuid())
+  availabilityDayId String
+  availabilityDay   AvailabilityDay @relation(fields: [availabilityDayId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId          String?
+  startTime         String          @db.Char(5) // HH:mm
+  endTime           String          @db.Char(5) // HH:mm
+
+  @@unique([availabilityDayId, clientId])
+  @@index([availabilityDayId, startTime])
+  @@index([userId])
+}
+
+model Commitment {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId     String?
+  title        String
+  category     String // "College" | "Work" | "Travel" | "Sleep" | "Meals" | "Exercise" | "Personal" | "Other"
+  description  String?
+  enabled      Boolean  @default(true)
+  startTime    String   @db.Char(5) // HH:mm
+  endTime      String   @db.Char(5) // HH:mm (may be < startTime for overnight)
+  recurrence   String // "recurring" | "one-time"
+  weekdays     String[] // Used when recurrence === "recurring"
+  startDate    String?  @db.Char(10) // Optional YYYY-MM-DD
+  endDate      String?  @db.Char(10) // Optional YYYY-MM-DD
+  specificDate String?  @db.Char(10) // Required YYYY-MM-DD for one-time
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, clientId])
+  @@index([userId, recurrence])
+}
+
+// ---------------------------------------------------------------------------
+// User Preferences (src/types/preferences.ts)
+// ---------------------------------------------------------------------------
+
+model UserPreference {
+  id                          String   @id @default(cuid())
+  userId                      String   @unique
+  user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName                 String
+  timeZone                    String   @default("Asia/Kolkata")
+  dateFormat                  String   @default("mmm") // "mmm" | "iso" | "dmy"
+  weekStartDay                String   @default("mon") // "mon" | "sun"
+  dailyTargetMinutes          Int      @default(180)
+  weeklyTargetMinutes         Int      @default(1080)
+  preferredStudyDays          String[]
+  minSessionMinutes           Int      @default(25)
+  preferredSessionMinutes     Int      @default(45)
+  maxSessionMinutes           Int      @default(90)
+  shortBreakMinutes           Int      @default(10)
+  longBreakMinutes            Int      @default(20)
+  longBreakFrequency          Int      @default(2)
+  preferredStartTime          String   @default("09:00") @db.Char(5)
+  preferredEndTime            String   @default("21:00") @db.Char(5)
+  studyTimePreference         String   @default("flexible") // "morning" | "afternoon" | "evening" | "flexible"
+  focusPreference             String   @default("balanced") // "pomodoro" | "deep-work" | "balanced"
+  schedulingStrategy          String   @default("balanced") // "balanced" | "deadline-first" | "shortest-first" | "high-priority-first"
+  allowMultipleSessionsPerDay Boolean  @default(true)
+  allowWeekendStudy           Boolean  @default(true)
+  defaultCoursePriority       String   @default("medium") // "low" | "medium" | "high"
+  notifications               Json // Record<NotificationPreferenceId, boolean>
+  theme                       String   @default("light")
+  density                     String   @default("comfortable") // "comfortable" | "compact"
+  updatedAt                   DateTime @updatedAt @db.Timestamptz(3)
+}
+
+// ---------------------------------------------------------------------------
+// AI Assistant Conversations & Messages (src/types/assistant.ts)
+// AssistantContextPayload is built fresh per request and never stored here.
+// ---------------------------------------------------------------------------
+
+model AssistantConversation {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId  String?
+  title     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  messages AssistantMessage[]
+
+  @@unique([userId, clientId])
+  @@index([userId, updatedAt])
+}
+
+model AssistantMessage {
+  id                  String                @id @default(cuid())
+  conversationId      String
+  conversation        AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId              String
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId            String?
+  role                String // "user" | "assistant"
+  content             String                @db.Text
+  status              String // "complete" | "streaming" | "error"
+  sourceMode          String? // "openai" | "local-fallback"
+  errorMessage        String?
+  planCardJson        Json?
+  actionProposalsJson Json?
+  createdAt           DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@unique([conversationId, clientId])
+  @@index([conversationId, createdAt])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Integration UI Preferences ONLY (src/types/integration.ts)
+// Zero secrets, API keys, tokens, credentials, or fake connection records.
+// ---------------------------------------------------------------------------
+
+model IntegrationPreference {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredImportPlatform String   @default("YouTube")
+  autoDetectPlatformFromUrl Boolean @default(true)
+  showManualFallbackTips  Boolean  @default(true)
+  dismissedNotices        String[]
+  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
+}
+
+// ---------------------------------------------------------------------------
+// Browser-Data Import Audit (idempotency & retry tracking)
+// ---------------------------------------------------------------------------
+
+model DataImportRun {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  status         String // "previewed" | "completed" | "partial" | "failed"
+  summaryJson    Json
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt    DateTime? @db.Timestamptz(3)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
 }

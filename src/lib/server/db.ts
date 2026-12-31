@@ -1,11 +1,14 @@
 import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
+import { PrismaClient } from "@/generated/prisma/client";
 import { getDatabaseUrl, isDatabaseConfigured } from "@/lib/env";
 
 const globalForDb = globalThis as unknown as {
   coursetrackPgPool?: Pool;
   coursetrackPgPoolUrl?: string;
+  coursetrackPrisma?: PrismaClient;
+  coursetrackPrismaUrl?: string;
 };
 
 /**
@@ -39,11 +42,35 @@ export function getPgPool(): Pool {
 }
 
 /**
- * Returns a Prisma 7 PostgreSQL driver adapter ready for PrismaClient once
- * domain models are added in Phase 7B.
+ * Returns a Prisma 7 PostgreSQL driver adapter bound to the lazy pg.Pool.
  */
 export function createPrismaPgAdapter(): PrismaPg {
   return new PrismaPg(getPgPool());
+}
+
+/**
+ * Returns a lazy singleton PrismaClient configured with @prisma/adapter-pg.
+ */
+export function getPrisma(): PrismaClient {
+  const connectionString = getDatabaseUrl();
+
+  if (
+    globalForDb.coursetrackPrisma &&
+    globalForDb.coursetrackPrismaUrl === connectionString
+  ) {
+    return globalForDb.coursetrackPrisma;
+  }
+
+  const client = new PrismaClient({
+    adapter: createPrismaPgAdapter(),
+  });
+
+  if (process.env.NODE_ENV !== "production") {
+    globalForDb.coursetrackPrisma = client;
+    globalForDb.coursetrackPrismaUrl = connectionString;
+  }
+
+  return client;
 }
 
 export interface DatabaseHealthResult {

@@ -8,6 +8,9 @@
 !.yarn/releases
 !.yarn/versions
 
+# generated prisma client
+/src/generated/prisma
+
 # testing
 /coverage
 
