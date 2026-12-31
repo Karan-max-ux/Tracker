@@ -10,14 +10,15 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
 import {
   formatDurationLabel,
   formatShortTargetDate,
-  formatTargetDate,
   getCourseBadgeText,
   getCourseLessonCounts,
   minutesToHours,
 } from "@/lib/course-service";
+import { formatDateWithPreference } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { UpdateCourseInput } from "@/types/course";
 import { CourseModuleList } from "./course-module-list";
@@ -29,6 +30,7 @@ interface CourseDetailsViewProps {
 
 export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
   const router = useRouter();
+  const { preferences } = usePreferences();
   const {
     courses,
     getCourse,
@@ -96,7 +98,10 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
     course.totalDuration - course.completedDuration,
   );
   const remainingHours = minutesToHours(remainingMinutes);
-  const formattedTargetDate = formatTargetDate(course.targetDate);
+  const formattedTargetDate = formatDateWithPreference(
+    course.targetDate,
+    preferences.dateFormat,
+  );
   const shortTargetDate = formatShortTargetDate(course.targetDate);
 
   function handleSaveEdit(patch: UpdateCourseInput) {

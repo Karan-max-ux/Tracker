@@ -1,5 +1,6 @@
 import { isValidTimeString, timeToMinutes } from "@/lib/date";
 import { WEEKDAY_ORDER } from "@/lib/availability-service";
+import type { PriorityLevel } from "@/types";
 import type { WeekdayKey } from "@/types/availability";
 import type {
   DateFormatPreference,
@@ -267,4 +268,30 @@ export function isValidPreferencesConfig(
 
   const notifRecord = c.notifications as Record<string, unknown>;
   return NOTIFICATION_IDS.every((id) => typeof notifRecord[id] === "boolean");
+}
+
+/**
+ * Derives up to two uppercase initials from a display name for avatars.
+ */
+export function getInitialsFromName(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) return "CT";
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+/**
+ * Maps saved preference priority ("low" | "medium" | "high") to course PriorityLevel.
+ */
+export function mapDefaultCoursePriority(
+  priority: DefaultCoursePriority,
+): PriorityLevel {
+  if (priority === "low") return "Low";
+  if (priority === "high") return "High";
+  return "Medium";
 }

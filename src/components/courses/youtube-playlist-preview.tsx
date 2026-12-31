@@ -16,6 +16,8 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDurationLabel } from "@/lib/course-service";
 import { getDefaultTargetDate } from "@/lib/date";
+import { mapDefaultCoursePriority } from "@/lib/preferences-service";
+import { usePreferences } from "@/hooks/use-preferences";
 import type { PriorityLevel } from "@/types";
 import type { CreateCourseInput } from "@/types/course";
 import type {
@@ -40,12 +42,18 @@ export function YouTubePlaylistPreview({
   onCancel,
   onUseManualEntry,
 }: YouTubePlaylistPreviewProps) {
+  const { preferences } = usePreferences();
+  const defaultPriority = mapDefaultCoursePriority(
+    preferences.defaultCoursePriority,
+  );
   const [title, setTitle] = useState(metadata.title);
   const [description, setDescription] = useState(metadata.description);
   const [instructor, setInstructor] = useState(metadata.instructor);
   const [category, setCategory] = useState("General");
   const [targetDate, setTargetDate] = useState(() => getDefaultTargetDate());
-  const [priority, setPriority] = useState<PriorityLevel>("Medium");
+  const [priorityOverride, setPriorityOverride] =
+    useState<PriorityLevel | null>(null);
+  const priority = priorityOverride ?? defaultPriority;
   const [titleError, setTitleError] = useState<string | null>(null);
 
   const importedModule = metadata.modules[0];
@@ -271,7 +279,9 @@ export function YouTubePlaylistPreview({
           <span className="text-label-md text-on-surface">Priority</span>
           <Select
             value={priority}
-            onChange={(event) => setPriority(event.target.value as PriorityLevel)}
+            onChange={(event) =>
+              setPriorityOverride(event.target.value as PriorityLevel)
+            }
             className="w-full"
           >
             <option value="Medium">Medium</option>

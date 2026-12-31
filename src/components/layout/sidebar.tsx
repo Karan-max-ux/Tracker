@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { NAV_GROUPS } from "@/data/mock/navigation";
 import { MOCK_USER } from "@/data/mock/dashboard";
+import { usePreferences } from "@/hooks/use-preferences";
+import { getInitialsFromName } from "@/lib/preferences-service";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/types";
 
@@ -52,6 +54,9 @@ export function SidebarContent({
   onClose,
 }: SidebarContentProps) {
   const pathname = usePathname();
+  const { preferences } = usePreferences();
+  const displayName = preferences.displayName.trim() || "CourseTrack User";
+  const initials = getInitialsFromName(displayName);
 
   return (
     <div className="flex flex-col justify-between h-full">
@@ -103,7 +108,7 @@ export function SidebarContent({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 px-2.5 py-2 rounded text-label-md transition-colors duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    "ct-nav-link flex items-center gap-2.5 px-2.5 py-2 rounded text-label-md transition-colors duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                     active
                       ? "bg-surface-subtle text-on-surface-subtle font-medium"
                       : "text-text-secondary hover:text-on-surface hover:bg-surface-subtle",
@@ -126,15 +131,15 @@ export function SidebarContent({
         <button
           type="button"
           className="w-full flex items-center justify-between gap-2.5 p-2 rounded hover:bg-surface-subtle transition-colors duration-[120ms] ease-out text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-          aria-label={`${MOCK_USER.name}, ${MOCK_USER.workspaceLabel}`}
+          aria-label={`${displayName}, ${MOCK_USER.workspaceLabel}`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-label-sm shrink-0">
-              {MOCK_USER.initials}
+              {initials}
             </div>
             <div className="flex flex-col min-w-0">
               <span className="text-label-md text-on-surface truncate">
-                {MOCK_USER.name}
+                {displayName}
               </span>
               <span className="text-label-sm text-text-secondary truncate">
                 {MOCK_USER.workspaceLabel}

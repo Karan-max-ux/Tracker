@@ -1,4 +1,5 @@
 import { format, parseISO } from "date-fns";
+import type { DateFormatPreference, WeekStartDay } from "@/types/preferences";
 
 /**
  * Returns a calendar date formatted as YYYY-MM-DD in the user's local timezone.
@@ -127,27 +128,37 @@ export function addLocalMonths(isoDate: string, months: number): string {
 }
 
 /**
- * Returns the Monday YYYY-MM-DD of the local week containing isoDate.
+ * Returns the start YYYY-MM-DD (Monday or Sunday) of the local week containing isoDate.
  */
-export function getStartOfLocalWeek(isoDate: string): string {
+export function getStartOfLocalWeek(
+  isoDate: string,
+  weekStartDay: WeekStartDay = "mon",
+): string {
   const date = parseLocalDate(isoDate);
   const jsDay = date.getDay(); // 0 = Sun, 1 = Mon, ... 6 = Sat
-  const diffFromMonday = jsDay === 0 ? -6 : 1 - jsDay;
-  return addLocalDays(isoDate, diffFromMonday);
+  const diffFromStart =
+    weekStartDay === "sun" ? -jsDay : jsDay === 0 ? -6 : 1 - jsDay;
+  return addLocalDays(isoDate, diffFromStart);
 }
 
 /**
- * Returns the 7 consecutive YYYY-MM-DD strings (Mon..Sun) for the week containing isoDate.
+ * Returns the 7 consecutive YYYY-MM-DD strings (Mon..Sun or Sun..Sat) for the week containing isoDate.
  */
-export function getLocalWeekDates(isoDate: string): string[] {
-  const monday = getStartOfLocalWeek(isoDate);
-  return Array.from({ length: 7 }, (_, idx) => addLocalDays(monday, idx));
+export function getLocalWeekDates(
+  isoDate: string,
+  weekStartDay: WeekStartDay = "mon",
+): string[] {
+  const start = getStartOfLocalWeek(isoDate, weekStartDay);
+  return Array.from({ length: 7 }, (_, idx) => addLocalDays(start, idx));
 }
 
 /**
- * Returns full Monday..Sunday weeks covering the entire month of isoDate.
+ * Returns full weeks (Mon..Sun or Sun..Sat) covering the entire month of isoDate.
  */
-export function getLocalMonthGridDates(isoDate: string): string[] {
+export function getLocalMonthGridDates(
+  isoDate: string,
+  weekStartDay: WeekStartDay = "mon",
+): string[] {
   const date = parseLocalDate(isoDate);
   const firstOfMonth = getLocalDateString(
     new Date(date.getFullYear(), date.getMonth(), 1),
@@ -155,9 +166,9 @@ export function getLocalMonthGridDates(isoDate: string): string[] {
   const lastOfMonth = getLocalDateString(
     new Date(date.getFullYear(), date.getMonth() + 1, 0),
   );
-  const gridStart = getStartOfLocalWeek(firstOfMonth);
-  const lastWeekMonday = getStartOfLocalWeek(lastOfMonth);
-  const gridEnd = addLocalDays(lastWeekMonday, 6);
+  const gridStart = getStartOfLocalWeek(firstOfMonth, weekStartDay);
+  const lastWeekStart = getStartOfLocalWeek(lastOfMonth, weekStartDay);
+  const gridEnd = addLocalDays(lastWeekStart, 6);
 
   const dates: string[] = [];
   let cursor = gridStart;
@@ -176,8 +187,35 @@ export function formatMonthYearLabel(isoDate: string): string {
   return format(parseLocalDate(isoDate), "MMMM yyyy");
 }
 
-export function formatFullDateLabel(isoDate: string): string {
-  return format(parseLocalDate(isoDate), "EEEE, MMMM d, yyyy");
+/**
+ * Formats a YYYY-MM-DD date string using the user's display preference without
+ * modifying the stored ISO value.
+ */
+export function formatDateWithPreference(
+  isoDate: string,
+  dateFormat: DateFormatPreference = "mmm",
+): string {
+  if (!isValidDateString(isoDate)) return isoDate;
+  const parsed = parseLocalDate(isoDate);
+  if (dateFormat === "iso") {
+    return isoDate;
+  }
+  if (dateFormat === "dmy") {
+    return format(parsed, "dd/MM/yyyy");
+  }
+  return format(parsed, "MMM d, yyyy");
+}
+
+export function formatFullDateLabel(
+  isoDate: string,
+  dateFormat: DateFormatPreference = "mmm",
+): string {
+  if (!isValidDateString(isoDate)) return isoDate;
+  const parsed = parseLocalDate(isoDate);
+  if (dateFormat === "iso" || dateFormat === "dmy") {
+    return `${format(parsed, "EEEE")}, ${formatDateWithPreference(isoDate, dateFormat)}`;
+  }
+  return format(parsed, "EEEE, MMMM d, yyyy");
 }
 
 export function formatShortWeekday(isoDate: string): string {

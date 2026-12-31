@@ -1,9 +1,10 @@
 import { format, parseISO } from "date-fns";
 import {
-  formatDeadlineDate,
+  formatDateWithPreference,
   getDefaultTargetDate,
   getLocalDaysUntil,
 } from "@/lib/date";
+import type { DateFormatPreference } from "@/types/preferences";
 import type {
   ComputedCourseStats,
   CourseRecord,
@@ -279,6 +280,7 @@ export function computeUpcomingCourseDeadlines(
   courses: CourseRecord[],
   referenceDate: string,
   maxDays = 30,
+  dateFormat: DateFormatPreference = "mmm",
 ): UpcomingDeadline[] {
   if (!referenceDate) return [];
 
@@ -306,7 +308,7 @@ export function computeUpcomingCourseDeadlines(
         courseId: course.id,
         courseTitle: course.title,
         priority: isUrgent ? "Urgent" : "Medium",
-        dueDateLabel: formatDeadlineDate(course.targetDate),
+        dueDateLabel: formatDateWithPreference(course.targetDate, dateFormat),
         daysLeft,
         progress: course.progress,
       };

@@ -9,6 +9,7 @@ import {
 } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { CommitmentRecord } from "@/types/availability";
+import type { DateFormatPreference, WeekStartDay } from "@/types/preferences";
 import type { StudySessionRecord } from "@/types/study-session";
 
 interface CalendarMonthViewProps {
@@ -16,6 +17,8 @@ interface CalendarMonthViewProps {
   anchorDate: string;
   selectedDate: string;
   todayDate: string;
+  weekStartDay?: WeekStartDay;
+  dateFormat?: DateFormatPreference;
   sessions: StudySessionRecord[];
   commitments: CommitmentRecord[];
   resolveCourseTitle: (courseId: string) => string | undefined;
@@ -24,13 +27,16 @@ interface CalendarMonthViewProps {
   onAddSessionForDate: (date: string) => void;
 }
 
-const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_LABELS_MON = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_LABELS_SUN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function CalendarMonthView({
   gridDates,
   anchorDate,
   selectedDate,
   todayDate,
+  weekStartDay = "mon",
+  dateFormat = "mmm",
   sessions,
   commitments,
   resolveCourseTitle,
@@ -38,6 +44,8 @@ export function CalendarMonthView({
   onSelectSession,
   onAddSessionForDate,
 }: CalendarMonthViewProps) {
+  const weekdayLabels =
+    weekStartDay === "sun" ? WEEKDAY_LABELS_SUN : WEEKDAY_LABELS_MON;
   const selectedDaySessions = sessions.filter(
     (session) => session.date === selectedDate,
   );
@@ -51,7 +59,7 @@ export function CalendarMonthView({
       <div className="overflow-x-auto">
         <div className="min-w-[560px] flex flex-col gap-3">
           <div className="grid grid-cols-7 gap-2 text-center text-label-sm text-text-secondary pb-2 border-b border-border">
-            {WEEKDAY_LABELS.map((day) => (
+            {weekdayLabels.map((day) => (
               <span key={day}>{day}</span>
             ))}
           </div>
@@ -147,7 +155,7 @@ export function CalendarMonthView({
       <div className="pt-4 border-t border-border flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-title text-title-md text-on-surface">
-            {formatFullDateLabel(selectedDate)}
+            {formatFullDateLabel(selectedDate, dateFormat)}
           </h3>
           <Button
             type="button"

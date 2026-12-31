@@ -21,8 +21,10 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
 import { formatDurationLabel, isValidCourseUrl } from "@/lib/course-service";
 import { getDefaultTargetDate } from "@/lib/date";
+import { mapDefaultCoursePriority } from "@/lib/preferences-service";
 import {
   MAX_SYLLABUS_CHARS,
   SAMPLE_APNA_COLLEGE_SYLLABUS,
@@ -107,6 +109,10 @@ const subscribeNoop = () => () => {};
 export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
   const router = useRouter();
   const { courses, createCourse } = useCourses();
+  const { preferences } = usePreferences();
+  const defaultPriority = mapDefaultCoursePriority(
+    preferences.defaultCoursePriority,
+  );
   const defaultTargetDate = useSyncExternalStore(
     subscribeNoop,
     () => getDefaultTargetDate(),
@@ -121,7 +127,9 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
   );
   const [courseUrl, setCourseUrl] = useState(handoff?.courseUrl ?? "");
   const [targetDate, setTargetDate] = useState("");
-  const [priority, setPriority] = useState<PriorityLevel>("Medium");
+  const [priorityOverride, setPriorityOverride] =
+    useState<PriorityLevel | null>(null);
+  const priority = priorityOverride ?? defaultPriority;
   const [appliedHandoffVersion, setAppliedHandoffVersion] = useState<number>(
     handoff?.version ?? 0,
   );
@@ -510,7 +518,9 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
             <span className="text-label-md text-on-surface">Priority</span>
             <Select
               value={priority}
-              onChange={(event) => setPriority(event.target.value as PriorityLevel)}
+              onChange={(event) =>
+                setPriorityOverride(event.target.value as PriorityLevel)
+              }
               className="w-full"
             >
               <option value="Medium">Medium</option>

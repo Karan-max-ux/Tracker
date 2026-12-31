@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { usePreferences } from "@/hooks/use-preferences";
 import {
   formatFullDateLabel,
   formatMinutes,
@@ -46,6 +47,7 @@ export function SessionDetailDialog({
   onDelete,
   onClose,
 }: SessionDetailDialogProps) {
+  const { preferences } = usePreferences();
   const duration = getDurationMinutes(session.startTime, session.endTime);
   const hasOrphanedCourse = Boolean(session.courseId) && !courseTitle;
   const hasOrphanedTask = Boolean(session.taskId) && !taskTitle;
@@ -111,7 +113,7 @@ export function SessionDetailDialog({
               aria-hidden="true"
             />
             <span className="tabular-nums">
-              {formatFullDateLabel(session.date)}
+              {formatFullDateLabel(session.date, preferences.dateFormat)}
             </span>
           </div>
 

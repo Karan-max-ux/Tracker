@@ -8,11 +8,12 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Select } from "@/components/ui/select";
 import { useAnalytics } from "@/hooks/use-analytics";
+import { usePreferences } from "@/hooks/use-preferences";
 import {
   formatAnalyticsDuration,
   formatAnalyticsHours,
 } from "@/lib/analytics-service";
-import { formatDeadlineDate } from "@/lib/date";
+import { formatDateWithPreference } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { AnalyticsTimeframe } from "@/types/analytics";
 import { ConsistencyHeatmap } from "./consistency-heatmap";
@@ -26,7 +27,10 @@ const TIMEFRAME_LABELS: Record<AnalyticsTimeframe, string> = {
 
 export function AnalyticsView() {
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>("30d");
+  const { preferences } = usePreferences();
   const snapshot = useAnalytics(timeframe);
+  const weekRangeText =
+    preferences.weekStartDay === "sun" ? "Sun–Sat" : "Mon–Sun";
 
   const { isReady, summary, weeklyHours, courseCompletions, insights, tasks } =
     snapshot;
@@ -46,7 +50,7 @@ export function AnalyticsView() {
         ? summary.weeklyTargetPercent !== null
           ? `${summary.weeklyTargetPercent}% of ${formatAnalyticsHours(summary.weeklyTargetMinutes)} target · ${formatAnalyticsHours(summary.weekPlannedMinutes)} planned`
           : `Current week · ${formatAnalyticsHours(summary.weekPlannedMinutes)} planned`
-        : "Current Monday–Sunday week",
+        : `Current ${preferences.weekStartDay === "sun" ? "Sunday–Saturday" : "Monday–Sunday"} week`,
     },
     {
       id: "average-daily-time",
@@ -131,7 +135,7 @@ export function AnalyticsView() {
       value: !isReady
         ? "—"
         : insights.nextPredictedCompletion
-          ? `${insights.nextPredictedCompletion.title} · ${formatDeadlineDate(insights.nextPredictedCompletion.estimatedDate)}`
+          ? `${insights.nextPredictedCompletion.title} · ${formatDateWithPreference(insights.nextPredictedCompletion.estimatedDate, preferences.dateFormat)}`
           : "Insufficient data",
       tabular: true,
     },
@@ -183,7 +187,11 @@ export function AnalyticsView() {
 
       {/* Charts Row 1 */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <WeeklyStudyHoursChart data={weeklyHours} isReady={isReady} />
+        <WeeklyStudyHoursChart
+          data={weeklyHours}
+          isReady={isReady}
+          weekStartDay={preferences.weekStartDay}
+        />
 
         <Card className="lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
@@ -247,7 +255,12 @@ export function AnalyticsView() {
 
       {/* Row 2: Study Consistency Heatmap & Productivity Insights */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <ConsistencyHeatmap days={snapshot.consistencyDays} isReady={isReady} />
+        <ConsistencyHeatmap
+          days={snapshot.consistencyDays}
+          isReady={isReady}
+          weekStartDay={preferences.weekStartDay}
+        />
+        <span className="sr-only">Week order: {weekRangeText}</span>
 
         <Card className="lg:col-span-5 gap-3">
           <div className="flex items-center justify-between gap-2">

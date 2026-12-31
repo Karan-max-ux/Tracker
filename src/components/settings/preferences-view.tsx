@@ -263,6 +263,9 @@ export function PreferencesView() {
               <option value="Europe/London">Europe/London (GMT/BST)</option>
               <option value="UTC">UTC</option>
             </Select>
+            <span className="text-label-sm text-text-secondary">
+              Currently affects only the assistant&apos;s context.
+            </span>
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="text-label-md text-on-surface">Date format</span>

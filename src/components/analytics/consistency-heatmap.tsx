@@ -3,10 +3,12 @@ import { formatAnalyticsDuration } from "@/lib/analytics-service";
 import { formatShortDateBadge } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { ConsistencyDayPoint, ConsistencyLevel } from "@/types/analytics";
+import type { WeekStartDay } from "@/types/preferences";
 
 interface ConsistencyHeatmapProps {
   days: ConsistencyDayPoint[];
   isReady: boolean;
+  weekStartDay?: WeekStartDay;
 }
 
 const LEVEL_CLASS_MAP: Record<ConsistencyLevel, string> = {
@@ -16,9 +18,19 @@ const LEVEL_CLASS_MAP: Record<ConsistencyLevel, string> = {
   3: "bg-primary",
 };
 
-const WEEKDAY_ROW_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_ROW_LABELS_MON = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_ROW_LABELS_SUN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function ConsistencyHeatmap({ days, isReady }: ConsistencyHeatmapProps) {
+export function ConsistencyHeatmap({
+  days,
+  isReady,
+  weekStartDay = "mon",
+}: ConsistencyHeatmapProps) {
+  const rowLabels =
+    weekStartDay === "sun" ? WEEKDAY_ROW_LABELS_SUN : WEEKDAY_ROW_LABELS_MON;
+  const weekSpanLabel = weekStartDay === "sun" ? "Sun–Sat" : "Mon–Sun";
+  const weekAriaLabel =
+    weekStartDay === "sun" ? "Sunday to Saturday" : "Monday to Sunday";
   const hasAnyActivity = days.some(
     (day) => !day.isFuture && day.completedMinutes > 0,
   );
@@ -29,7 +41,7 @@ export function ConsistencyHeatmap({ days, isReady }: ConsistencyHeatmapProps) {
         <div className="flex flex-col gap-0.5">
           <CardTitle>Study Consistency</CardTitle>
           <span className="text-body-sm text-text-secondary">
-            12 aligned calendar weeks (Mon–Sun) · completed scheduled duration
+            12 aligned calendar weeks ({weekSpanLabel}) · completed scheduled duration
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-label-sm text-text-secondary">
@@ -72,7 +84,7 @@ export function ConsistencyHeatmap({ days, isReady }: ConsistencyHeatmapProps) {
               aria-hidden="true"
               className="grid grid-rows-7 gap-1.5 text-[11px] leading-none text-text-secondary shrink-0"
             >
-              {WEEKDAY_ROW_LABELS.map((label) => (
+              {rowLabels.map((label) => (
                 <span key={label} className="h-4 flex items-center">
                   {label}
                 </span>
@@ -81,7 +93,7 @@ export function ConsistencyHeatmap({ days, isReady }: ConsistencyHeatmapProps) {
 
             <div
               role="img"
-              aria-label="12-week aligned Monday to Sunday study consistency heatmap"
+              aria-label={`12-week aligned ${weekAriaLabel} study consistency heatmap`}
               className="flex-1 grid grid-flow-col grid-rows-7 gap-1.5"
             >
               {days.map((day) => {

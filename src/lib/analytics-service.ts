@@ -226,8 +226,9 @@ export function computeAnalyticsSnapshot({
     );
   }
 
-  // Current local Monday–Sunday week (independent of timeframe selector)
-  const currentWeekDates = getLocalWeekDates(todayDate);
+  // Current local week (independent of timeframe selector; honors weekStartDay preference)
+  const weekStartDay = preferences.weekStartDay ?? "mon";
+  const currentWeekDates = getLocalWeekDates(todayDate, weekStartDay);
   let weekPlannedMinutes = 0;
   let weekCompletedMinutes = 0;
   const weeklyHours: DailyStudyHoursPoint[] = currentWeekDates.map((date) => {
@@ -296,14 +297,18 @@ export function computeAnalyticsSnapshot({
       ? Math.round(rangeCompletedMinutes / activeStudyDaysInRange)
       : null;
 
-  // Aligned 12-calendar-week heatmap: 11 weeks before current week's Monday -> current week's Sunday
-  const currentWeekMonday = getStartOfLocalWeek(todayDate);
-  const gridStartMonday = addLocalDays(currentWeekMonday, -11 * 7);
+  // Aligned 12-calendar-week heatmap: 11 weeks before current week's start -> current week's end
+  const orderedWeekdays: WeekdayKey[] =
+    weekStartDay === "sun"
+      ? ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+      : WEEKDAY_ORDER;
+  const currentWeekStart = getStartOfLocalWeek(todayDate, weekStartDay);
+  const gridStartDate = addLocalDays(currentWeekStart, -11 * 7);
   const consistencyDays: ConsistencyDayPoint[] = [];
 
   for (let weekIndex = 0; weekIndex < 12; weekIndex += 1) {
     for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
-      const date = addLocalDays(gridStartMonday, weekIndex * 7 + dayIndex);
+      const date = addLocalDays(gridStartDate, weekIndex * 7 + dayIndex);
       const isFuture = date > todayDate;
       const completedMinutes = isFuture
         ? 0
@@ -317,7 +322,7 @@ export function computeAnalyticsSnapshot({
 
       consistencyDays.push({
         date,
-        weekday: WEEKDAY_ORDER[dayIndex],
+        weekday: orderedWeekdays[dayIndex],
         weekIndex,
         isFuture,
         completedMinutes,

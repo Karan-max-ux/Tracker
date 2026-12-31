@@ -12,16 +12,20 @@ import {
 import { Card, CardTitle } from "@/components/ui/card";
 import { formatWeekRangeLabel } from "@/lib/date";
 import type { DailyStudyHoursPoint } from "@/types/analytics";
+import type { WeekStartDay } from "@/types/preferences";
 
 interface WeeklyStudyHoursChartProps {
   data: DailyStudyHoursPoint[];
   isReady: boolean;
+  weekStartDay?: WeekStartDay;
 }
 
 export function WeeklyStudyHoursChart({
   data,
   isReady,
+  weekStartDay = "mon",
 }: WeeklyStudyHoursChartProps) {
+  const weekSpanLabel = weekStartDay === "sun" ? "Sun–Sat" : "Mon–Sun";
   const weekRangeLabel =
     isReady && data.length > 0
       ? formatWeekRangeLabel(data.map((point) => point.date))
@@ -38,8 +42,8 @@ export function WeeklyStudyHoursChart({
           <CardTitle>Weekly Study Hours</CardTitle>
           <span className="text-body-sm text-text-secondary">
             {weekRangeLabel
-              ? `Current week (${weekRangeLabel}, Mon–Sun) · Planned vs. completed scheduled duration`
-              : "Current week (Mon–Sun) · Planned vs. completed scheduled duration"}
+              ? `Current week (${weekRangeLabel}, ${weekSpanLabel}) · Planned vs. completed scheduled duration`
+              : `Current week (${weekSpanLabel}) · Planned vs. completed scheduled duration`}
           </span>
         </div>
         <div className="flex items-center gap-4 text-label-sm">

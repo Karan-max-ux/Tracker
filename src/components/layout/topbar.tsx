@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { ROUTE_META } from "@/data/mock/navigation";
 import { MOCK_USER } from "@/data/mock/dashboard";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
+import { getInitialsFromName } from "@/lib/preferences-service";
 
 interface TopbarProps {
   onOpenDrawer: () => void;
@@ -42,10 +44,13 @@ export function Topbar({
 }: TopbarProps) {
   const pathname = usePathname();
   const { getCourse } = useCourses();
+  const { preferences } = usePreferences();
+  const displayName = preferences.displayName.trim() || "CourseTrack User";
+  const initials = getInitialsFromName(displayName);
   const meta = resolveRouteMeta(pathname, getCourse);
 
   return (
-    <header className="h-16 bg-surface border-b border-border px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 shrink-0">
+    <header className="ct-topbar h-16 bg-surface border-b border-border px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 shrink-0">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -120,10 +125,10 @@ export function Topbar({
 
         <div
           className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-label-sm shrink-0"
-          aria-label={MOCK_USER.name}
-          title={MOCK_USER.name}
+          aria-label={displayName}
+          title={displayName}
         >
-          {MOCK_USER.initials}
+          {initials}
         </div>
       </div>
     </header>

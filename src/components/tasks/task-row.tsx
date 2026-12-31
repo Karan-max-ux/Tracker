@@ -2,14 +2,17 @@ import Link from "next/link";
 import { Edit2, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatTaskDate, isTaskOverdue } from "@/lib/task-service";
+import { formatDateWithPreference } from "@/lib/date";
+import { isTaskOverdue } from "@/lib/task-service";
 import { cn } from "@/lib/utils";
+import type { DateFormatPreference } from "@/types/preferences";
 import type { TaskRecord } from "@/types/task";
 
 interface TaskRowProps {
   task: TaskRecord;
   courseTitle?: string;
   referenceDate?: string;
+  dateFormat?: DateFormatPreference;
   onToggleComplete: (taskId: string) => void;
   onEdit: (task: TaskRecord) => void;
   onDelete: (task: TaskRecord) => void;
@@ -19,6 +22,7 @@ export function TaskRow({
   task,
   courseTitle,
   referenceDate,
+  dateFormat = "mmm",
   onToggleComplete,
   onEdit,
   onDelete,
@@ -81,7 +85,7 @@ export function TaskRow({
               : "text-on-surface",
         )}
       >
-        {formatTaskDate(task.dueDate)}
+        {formatDateWithPreference(task.dueDate, dateFormat)}
       </div>
 
       {/* Duration */}

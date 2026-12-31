@@ -10,12 +10,13 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { usePreferences } from "@/hooks/use-preferences";
 import {
-  formatTargetDate,
   getCourseActionLabel,
   getCourseBadgeText,
   minutesToHours,
 } from "@/lib/course-service";
+import { formatDateWithPreference } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { CourseIconName } from "@/types";
 import type { CourseRecord } from "@/types/course";
@@ -38,6 +39,7 @@ interface CourseCardProps {
 }
 
 export function CourseCard({ course, onRequestDelete }: CourseCardProps) {
+  const { preferences } = usePreferences();
   const Icon = COURSE_ICON_MAP[course.icon ?? "code-2"];
   const badgeText = getCourseBadgeText(course);
   const isUrgent = badgeText === "Urgent";
@@ -50,7 +52,10 @@ export function CourseCard({ course, onRequestDelete }: CourseCardProps) {
     Math.max(0, course.totalDuration - course.completedDuration),
   );
   const datePrefix = isCompleted ? "Finished" : "Target";
-  const formattedDate = formatTargetDate(course.targetDate);
+  const formattedDate = formatDateWithPreference(
+    course.targetDate,
+    preferences.dateFormat,
+  );
 
   return (
     <article className="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-4 hover:border-border-strong transition-colors duration-[120ms] ease-out">

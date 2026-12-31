@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
 import { useTasks } from "@/hooks/use-tasks";
 import { filterAndSortTasks } from "@/lib/task-service";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,7 @@ const FILTER_TABS: Array<{ id: TaskFilterTab; label: string }> = [
 
 export function TasksView() {
   const { courses, getCourse } = useCourses();
+  const { preferences } = usePreferences();
   const {
     tasks,
     summary,
@@ -321,6 +323,7 @@ export function TasksView() {
                   task.courseId ? getCourse(task.courseId)?.title : undefined
                 }
                 referenceDate={todayDate}
+                dateFormat={preferences.dateFormat}
                 onToggleComplete={toggleTaskCompletion}
                 onEdit={(item) => {
                   setFeedback(null);

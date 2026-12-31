@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAvailability } from "@/hooks/use-availability";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
 import { useStudySessions } from "@/hooks/use-study-sessions";
 import { useTasks } from "@/hooks/use-tasks";
 import {
@@ -70,6 +71,7 @@ export function CalendarView() {
   const { courses, getCourse } = useCourses();
   const { tasks, getTask } = useTasks();
   const { config: availabilityConfig } = useAvailability();
+  const { preferences } = usePreferences();
   const {
     sessions,
     todayDate,
@@ -103,12 +105,18 @@ export function CalendarView() {
 
   const activeDate = selectedDateOverride ?? todayDate;
   const weekDates = useMemo(
-    () => (activeDate ? getLocalWeekDates(activeDate) : []),
-    [activeDate],
+    () =>
+      activeDate
+        ? getLocalWeekDates(activeDate, preferences.weekStartDay)
+        : [],
+    [activeDate, preferences.weekStartDay],
   );
   const monthGridDates = useMemo(
-    () => (activeDate ? getLocalMonthGridDates(activeDate) : []),
-    [activeDate],
+    () =>
+      activeDate
+        ? getLocalMonthGridDates(activeDate, preferences.weekStartDay)
+        : [],
+    [activeDate, preferences.weekStartDay],
   );
 
   const weekSessions = useMemo(
@@ -251,7 +259,7 @@ export function CalendarView() {
     view === "week" && weekDates.length > 0
       ? formatWeekRangeLabel(weekDates)
       : view === "day" && activeDate
-        ? formatFullDateLabel(activeDate)
+        ? formatFullDateLabel(activeDate, preferences.dateFormat)
         : null;
 
   const navUnitLabel =
@@ -433,7 +441,7 @@ export function CalendarView() {
             />
           ) : view === "day" ? (
             <CalendarDayView
-              title={formatFullDateLabel(activeDate)}
+              title={formatFullDateLabel(activeDate, preferences.dateFormat)}
               sessions={daySessions}
               commitmentSegments={dayCommitmentSegments}
               resolveCourseTitle={(id) => getCourse(id)?.title}
@@ -453,6 +461,8 @@ export function CalendarView() {
               anchorDate={activeDate}
               selectedDate={activeDate}
               todayDate={todayDate}
+              weekStartDay={preferences.weekStartDay}
+              dateFormat={preferences.dateFormat}
               sessions={sessions}
               commitments={availabilityConfig.commitments}
               resolveCourseTitle={(id) => getCourse(id)?.title}

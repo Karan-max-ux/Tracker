@@ -9,8 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCourses } from "@/hooks/use-courses";
+import { usePreferences } from "@/hooks/use-preferences";
 import { isValidCourseUrl } from "@/lib/course-service";
 import { getDefaultTargetDate } from "@/lib/date";
+import { mapDefaultCoursePriority } from "@/lib/preferences-service";
 import type { CoursePlatform, LessonType, PriorityLevel } from "@/types";
 
 interface DraftLesson {
@@ -56,6 +58,10 @@ interface ManualCourseFormProps {
 export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
   const router = useRouter();
   const { createCourse } = useCourses();
+  const { preferences } = usePreferences();
+  const defaultPriority = mapDefaultCoursePriority(
+    preferences.defaultCoursePriority,
+  );
   const defaultTargetDate = useSyncExternalStore(
     subscribeNoop,
     () => getDefaultTargetDate(),
@@ -71,7 +77,9 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
   const [instructor, setInstructor] = useState("");
   const [estimatedHours, setEstimatedHours] = useState("");
   const [targetDate, setTargetDate] = useState("");
-  const [priority, setPriority] = useState<PriorityLevel>("Medium");
+  const [priorityOverride, setPriorityOverride] =
+    useState<PriorityLevel | null>(null);
+  const priority = priorityOverride ?? defaultPriority;
   const [courseUrl, setCourseUrl] = useState(handoff?.courseUrl ?? "");
   const [modules, setModules] = useState<DraftModule[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -424,7 +432,9 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
           <span className="text-label-md text-on-surface">Priority</span>
           <Select
             value={priority}
-            onChange={(event) => setPriority(event.target.value as PriorityLevel)}
+            onChange={(event) =>
+              setPriorityOverride(event.target.value as PriorityLevel)
+            }
             className="w-full"
           >
             <option value="Medium">Medium</option>

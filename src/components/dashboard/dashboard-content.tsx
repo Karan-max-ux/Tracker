@@ -54,8 +54,11 @@ export function DashboardContent() {
   const dateBadge = activeToday ? formatShortDateBadge(activeToday) : undefined;
 
   const weekDates = useMemo(
-    () => (activeToday ? getLocalWeekDates(activeToday) : []),
-    [activeToday],
+    () =>
+      activeToday
+        ? getLocalWeekDates(activeToday, preferences.weekStartDay)
+        : [],
+    [activeToday, preferences.weekStartDay],
   );
   const weekRangeLabel = useMemo(
     () => formatWeekRangeLabel(weekDates),
@@ -161,8 +164,14 @@ export function DashboardContent() {
   );
 
   const liveDeadlines = useMemo(
-    () => computeUpcomingCourseDeadlines(courses, activeToday, 30),
-    [courses, activeToday],
+    () =>
+      computeUpcomingCourseDeadlines(
+        courses,
+        activeToday,
+        30,
+        preferences.dateFormat,
+      ),
+    [courses, activeToday, preferences.dateFormat],
   );
 
   return (
