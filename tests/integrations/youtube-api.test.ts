@@ -341,6 +341,60 @@ describe("fetchYouTubePlaylistMetadata", () => {
       );
     });
   });
+
+  it("maps Google API_KEY_INVALID and keyInvalid responses to a safe operator message", async () => {
+    const detected = validateYouTubePlaylistUrl(SAMPLE_PLAYLIST_URL);
+
+    // Modern google.rpc.ErrorInfo payload inside error.details[]
+    await expect(
+      fetchYouTubePlaylistMetadata(detected, {
+        apiKey: FAKE_KEY,
+        fetchImpl: vi.fn(async () =>
+          jsonResponse(
+            {
+              error: {
+                code: 400,
+                message: `API key not valid: ${FAKE_KEY}`,
+                details: [{ reason: "API_KEY_INVALID" }],
+              },
+            },
+            400,
+          ),
+        ) as unknown as typeof fetch,
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      return (
+        err instanceof YouTubeImportError &&
+        err.code === "API_KEY_INVALID" &&
+        err.status === 502 &&
+        err.retryable === false &&
+        err.message.includes("YOUTUBE_API_KEY") &&
+        !err.message.includes(FAKE_KEY)
+      );
+    });
+
+    // Legacy errors[].reason = "keyInvalid"
+    await expect(
+      fetchYouTubePlaylistMetadata(detected, {
+        apiKey: FAKE_KEY,
+        fetchImpl: vi.fn(async () =>
+          jsonResponse(
+            {
+              error: {
+                code: 400,
+                errors: [{ reason: "keyInvalid" }],
+              },
+            },
+            400,
+          ),
+        ) as unknown as typeof fetch,
+      }),
+    ).rejects.toMatchObject({
+      code: "API_KEY_INVALID",
+      status: 502,
+      retryable: false,
+    });
+  });
 });
 
 describe("CourseTrack course creation from imported YouTube playlist", () => {

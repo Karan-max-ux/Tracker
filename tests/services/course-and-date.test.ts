@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateCourseStats,
+  calculateModuleStats,
+  computeUpcomingCourseDeadlines,
   createCourseRecord,
   updateCourseInList,
 } from "@/lib/course-service";
@@ -251,5 +254,63 @@ describe("course editing and duplicate URL checks", () => {
       allCourses,
     );
     expect(clash?.courseId).toBe(courseC.id);
+  });
+
+  it("excludes unknown lesson durations from stats and handles deadline boundaries", () => {
+    const course = createCourseRecord(
+      {
+        title: "Unknown Mix",
+        description: "Test unknown durations",
+        platform: "Apna College",
+        targetDate: "2027-01-01",
+        modules: [
+          {
+            title: "M1",
+            lessons: [
+              { title: "L1", duration: 30, durationKnown: true },
+              { title: "L2", duration: 0, durationKnown: false },
+            ],
+          },
+        ],
+      },
+      [],
+    );
+    expect(calculateModuleStats(course.modules[0]).totalMinutes).toBe(30);
+    expect(calculateModuleStats(course.modules[0]).unknownDurationCount).toBe(1);
+    expect(calculateCourseStats(course.modules).totalDuration).toBe(30);
+
+    const allUnknownMod = {
+      id: "m-u",
+      title: "Unknown Only",
+      order: 0,
+      lessons: [
+        {
+          id: "l-u",
+          title: "U1",
+          duration: 0,
+          durationKnown: false,
+          completed: false,
+          completedAt: null,
+          type: "Video" as const,
+        },
+      ],
+    };
+    expect(calculateModuleStats(allUnknownMod).durationLabel).toBe(
+      "Duration unknown",
+    );
+
+    const expired = { ...course, id: "exp", targetDate: "2026-12-30" };
+    const dueToday = { ...course, id: "today", targetDate: "2026-12-31" };
+    const dueDay30 = { ...course, id: "d30", targetDate: "2027-01-30" };
+    const dueDay31 = { ...course, id: "d31", targetDate: "2027-01-31" };
+    const completed = { ...course, id: "done", status: "Completed" as const };
+    const deadlines = computeUpcomingCourseDeadlines(
+      [expired, dueToday, dueDay30, dueDay31, completed],
+      "2026-12-31",
+      30,
+    );
+    expect(deadlines.map((d) => d.courseId)).toEqual(["today", "d30"]);
+    expect(deadlines[0].daysLeft).toBe(0);
+    expect(deadlines[1].daysLeft).toBe(30);
   });
 });

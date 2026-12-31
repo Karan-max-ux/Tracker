@@ -29,6 +29,7 @@ export type YouTubeImportErrorCode =
   | "NOT_A_PLAYLIST_URL"
   | "INVALID_PLAYLIST_ID"
   | "API_NOT_CONFIGURED"
+  | "API_KEY_INVALID"
   | "NOT_FOUND"
   | "PRIVATE_OR_RESTRICTED"
   | "QUOTA_EXCEEDED"
@@ -141,6 +142,13 @@ const apiErrorBodySchema = z.object({
   error: z
     .object({
       errors: z
+        .array(
+          z.object({
+            reason: z.string().optional(),
+          }),
+        )
+        .optional(),
+      details: z
         .array(
           z.object({
             reason: z.string().optional(),
@@ -266,12 +274,28 @@ async function fetchYouTubeJson(
       const body = await response.json();
       const parsedError = apiErrorBodySchema.safeParse(body);
       if (parsedError.success) {
-        reasons = (parsedError.data.error?.errors ?? [])
-          .map((e) => e.reason ?? "")
-          .filter(Boolean);
+        const errorReasons = (parsedError.data.error?.errors ?? []).map(
+          (e) => e.reason ?? "",
+        );
+        const detailReasons = (parsedError.data.error?.details ?? []).map(
+          (d) => d.reason ?? "",
+        );
+        reasons = [...errorReasons, ...detailReasons].filter(Boolean);
       }
     } catch {
       // Ignore unreadable error bodies
+    }
+
+    if (
+      reasons.includes("API_KEY_INVALID") ||
+      reasons.includes("keyInvalid")
+    ) {
+      throw new YouTubeImportError(
+        "API_KEY_INVALID",
+        "The configured YouTube API key was rejected by Google. Verify YOUTUBE_API_KEY on the server.",
+        502,
+        false,
+      );
     }
 
     if (response.status === 404 || reasons.includes("playlistNotFound")) {
