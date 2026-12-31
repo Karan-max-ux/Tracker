@@ -1,0 +1,12 @@
+// Prisma 7 schema foundation (Phase 7A).
+// Domain models and auth tables will be added in Phase 7B.
+// Note: datasource URL lives in prisma.config.ts per Prisma 7.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
