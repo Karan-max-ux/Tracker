@@ -5,7 +5,10 @@ import { defineConfig } from "prisma/config";
 loadEnv({ path: ".env.local" });
 loadEnv({ path: ".env" });
 
-const databaseUrl = process.env.DATABASE_URL?.trim();
+// Use DIRECT_URL (unpooled Neon connection) for Prisma CLI migrations when set,
+// falling back to DATABASE_URL for local single-endpoint PostgreSQL.
+const migrationUrl =
+  process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL?.trim();
 
 // Only attach datasource.url when present so `prisma generate` works on a fresh
 // clone with no .env.local yet; DB commands (migrate/db execute) still require it.
@@ -14,5 +17,5 @@ export default defineConfig({
   migrations: {
     path: "prisma/migrations",
   },
-  ...(databaseUrl ? { datasource: { url: databaseUrl } } : {}),
+  ...(migrationUrl ? { datasource: { url: migrationUrl } } : {}),
 });

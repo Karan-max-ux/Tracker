@@ -51,6 +51,12 @@ export function createCourseTrackAuth(
         options.sessionExpiresIn ?? DEFAULT_SESSION_EXPIRES_IN_SECONDS,
       updateAge: DEFAULT_SESSION_UPDATE_AGE_SECONDS,
     },
+    // Disable Better Auth's per-instance in-memory limiter; auth POST endpoints
+    // are rate-limited through the shared Upstash Redis limiter in
+    // src/app/api/auth/[...all]/route.ts (fail-closed 503 in prod without Redis).
+    rateLimit: {
+      enabled: false,
+    },
     advanced: {
       // Enable Secure cookies whenever the configured baseURL uses HTTPS.
       // Using baseURL (not only NODE_ENV) keeps local `next start` on http://localhost working

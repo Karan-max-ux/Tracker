@@ -22,8 +22,10 @@ import {
   BACKUP_KEY_LABELS,
   BACKUP_KEY_NAMES,
   BACKUP_STORAGE_KEYS,
+  VERCEL_SAFE_REQUEST_BYTES,
   buildBrowserBackup,
   compareBackupsForVerification,
+  measureJsonBytes,
   restoreBackupToLocalStorage,
   validateBackupFile,
   type BackupKeyInspection,
@@ -127,7 +129,20 @@ function inspectSnapshotKeys(backup: CourseTrackBackupFile): BackupKeyInspection
   });
 }
 
-function extractApiError(payload: unknown, fallback: string): string {
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function extractApiError(
+  payload: unknown,
+  fallback: string,
+  status?: number,
+): string {
+  if (status === 413) {
+    return "This backup exceeds the hosting platform's 4.5 MB request size limit (HTTP 413). Nothing was imported. Run the import from your local computer against the database (16 MB limit) or reduce the backup size.";
+  }
   if (payload && typeof payload === "object") {
     const obj = payload as { error?: unknown; code?: unknown };
     if (typeof obj.error === "string" && obj.error.trim()) {
@@ -221,6 +236,11 @@ export function DataTransferView() {
     () => (snapshot ? inspectSnapshotKeys(snapshot) : []),
     [snapshot],
   );
+  const snapshotSizeBytes = useMemo(
+    () => (snapshot ? measureJsonBytes({ backup: snapshot, dryRun: true }) : 0),
+    [snapshot],
+  );
+  const exceedsVercelLimit = snapshotSizeBytes > VERCEL_SAFE_REQUEST_BYTES;
   const backupDownloaded = Boolean(
     currentSignature && downloadedSignature === currentSignature,
   );
@@ -331,6 +351,7 @@ export function DataTransferView() {
           extractApiError(
             data,
             `Preview failed (HTTP ${res.status}).`,
+            res.status,
           ),
         );
         return;
@@ -377,6 +398,7 @@ export function DataTransferView() {
           extractApiError(
             data,
             `Import failed (HTTP ${res.status}).`,
+            res.status,
           ),
         );
         return;
@@ -521,6 +543,11 @@ export function DataTransferView() {
             </div>
             <p className="text-body-md text-text-secondary">
               Saves all seven localStorage keys verbatim — including any malformed or invalid records — with SHA-256 checksums. Required before importing.
+              {snapshot && (
+                <span className="ml-1 font-mono text-label-sm text-on-surface">
+                  ({formatBytes(snapshotSizeBytes)})
+                </span>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -541,6 +568,18 @@ export function DataTransferView() {
             </Button>
           </div>
         </div>
+
+        {exceedsVercelLimit && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 px-3 py-2.5 rounded-md border border-primary bg-surface-subtle text-body-sm text-on-surface"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Your backup payload is <strong>{formatBytes(snapshotSizeBytes)}</strong>, which approaches or exceeds Vercel&apos;s default 4.5 MB request body limit. On a hosted Vercel deployment, Preview/Import will return HTTP 413 with nothing imported. Download the backup here and run the import locally against your database (16 MB limit) instead.
+            </span>
+          </div>
+        )}
 
         <div className="overflow-x-auto border border-border rounded-md">
           <table className="w-full text-left border-collapse text-body-sm">

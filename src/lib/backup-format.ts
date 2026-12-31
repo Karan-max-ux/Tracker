@@ -167,6 +167,15 @@ export interface VerificationReport {
   };
 }
 
+export const VERCEL_SAFE_REQUEST_BYTES = 4 * 1024 * 1024; // 4 MB margin below Vercel's 4.5 MB default limit
+
+/**
+ * Computes exact UTF-8 byte length of a JSON-serialized payload.
+ */
+export function measureJsonBytes(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
 /**
  * Computes lowercase SHA-256 hex digest using Web Crypto (works in browser & Node).
  */

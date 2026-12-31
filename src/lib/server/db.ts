@@ -29,14 +29,14 @@ export function getPgPool(): Pool {
   const pool = new Pool({
     connectionString,
     max: 5,
-    connectionTimeoutMillis: 3_000,
+    connectionTimeoutMillis: 10_000, // Accommodate Neon free-tier scale-to-zero wake latency
     idleTimeoutMillis: 30_000,
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForDb.coursetrackPgPool = pool;
-    globalForDb.coursetrackPgPoolUrl = connectionString;
-  }
+  // Reuse pool across warm serverless invocations on the same container as well
+  // as local dev HMR, avoiding spurious connection churn.
+  globalForDb.coursetrackPgPool = pool;
+  globalForDb.coursetrackPgPoolUrl = connectionString;
 
   return pool;
 }
@@ -65,10 +65,8 @@ export function getPrisma(): PrismaClient {
     adapter: createPrismaPgAdapter(),
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForDb.coursetrackPrisma = client;
-    globalForDb.coursetrackPrismaUrl = connectionString;
-  }
+  globalForDb.coursetrackPrisma = client;
+  globalForDb.coursetrackPrismaUrl = connectionString;
 
   return client;
 }
