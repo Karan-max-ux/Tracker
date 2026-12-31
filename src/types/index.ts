@@ -35,7 +35,8 @@ export interface NavItem {
     | "sparkles"
     | "clock"
     | "sliders"
-    | "plug";
+    | "plug"
+    | "database";
 }
 
 export interface NavGroup {

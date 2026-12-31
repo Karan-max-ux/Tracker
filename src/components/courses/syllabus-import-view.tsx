@@ -374,7 +374,7 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
     );
   }
 
-  function handleConfirmImport() {
+  async function handleConfirmImport() {
     if (isSubmitting || duplicateMatch) return;
 
     const nextErrors: { title?: string; courseUrl?: string } = {};
@@ -400,7 +400,8 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
 
     setIsSubmitting(true);
 
-    const created = createCourse({
+    try {
+      const created = await createCourse({
       title: title.trim(),
       description:
         description.trim() ||
@@ -434,7 +435,15 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
         .filter((mod) => mod.lessons.length > 0),
     });
 
-    router.push(`/courses/${created.id}`);
+      router.push(`/courses/${created.id}`);
+    } catch (error) {
+      setParseError(
+        error instanceof Error
+          ? error.message
+          : "Failed to import course. Please try again.",
+      );
+      setIsSubmitting(false);
+    }
   }
 
   const charCount = rawText.length;

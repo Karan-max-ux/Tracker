@@ -15,7 +15,7 @@ export default defineConfig({
       "src/**/*.test.ts",
       "src/**/*.test.tsx",
     ],
-    exclude: ["node_modules", ".next", "dist", "out", "build"],
+    exclude: ["node_modules", ".next", "dist", "out", "build", "tests/db/**"],
     clearMocks: true,
     restoreMocks: true,
     coverage: {

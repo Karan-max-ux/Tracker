@@ -284,6 +284,27 @@ export function AddCourseView({
           error?: string;
           retryable?: boolean;
         };
+        if (response.status === 401) {
+          setImportError({
+            code: "UNAUTHORIZED",
+            message:
+              "Your session expired. Please sign in again to import a YouTube playlist.",
+            retryable: false,
+          });
+          return;
+        }
+        if (response.status === 429) {
+          const retryAfter = response.headers.get("Retry-After");
+          setImportError({
+            code: failure.code ?? "RATE_LIMITED",
+            message: retryAfter
+              ? `Too many import requests. Please wait ${retryAfter} seconds and try again.`
+              : failure.error ??
+                "Too many import requests. Please wait a moment and try again.",
+            retryable: true,
+          });
+          return;
+        }
         setImportError({
           code: failure.code ?? "UPSTREAM_ERROR",
           message:
@@ -313,15 +334,28 @@ export function AddCourseView({
     }
   }
 
-  function handleConfirmImportedCourse(input: CreateCourseInput) {
+  async function handleConfirmImportedCourse(input: CreateCourseInput) {
     if (isConfirmingImport) return;
     const checked = detection ?? detectCoursePlatformUrl(input.courseUrl ?? "");
     if (checked.valid && findDuplicateCourse(checked, courses)) {
       return;
     }
     setIsConfirmingImport(true);
-    const created = createCourse(input);
-    router.push(`/courses/${created.id}`);
+    setImportError(null);
+    try {
+      const created = await createCourse(input);
+      router.push(`/courses/${created.id}`);
+    } catch (error) {
+      setImportError({
+        code: "COURSE_CREATE_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to save imported course. Please try again.",
+        retryable: true,
+      });
+      setIsConfirmingImport(false);
+    }
   }
 
   const effectivePlatformLabel =

@@ -210,7 +210,7 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitMessage(null);
 
@@ -220,7 +220,8 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
 
     const parsedHours = estimatedHours.trim() ? Number(estimatedHours) : 0;
 
-    const created = createCourse({
+    try {
+      const created = await createCourse({
       title,
       description,
       platform,
@@ -258,8 +259,16 @@ export function ManualCourseForm({ handoff }: ManualCourseFormProps) {
         })),
     });
 
-    setSubmitMessage(`Course "${created.title}" created. Redirecting...`);
-    router.push(`/courses/${created.id}`);
+      setSubmitMessage(`Course "${created.title}" created. Redirecting...`);
+      router.push(`/courses/${created.id}`);
+    } catch (error) {
+      setSubmitMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to save course. Please try again.",
+      );
+      setIsSubmitting(false);
+    }
   }
 
   return (

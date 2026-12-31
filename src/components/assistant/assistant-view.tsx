@@ -190,6 +190,16 @@ export function AssistantView() {
             includeContext,
             context,
           });
+        } else if (res.status === 401) {
+          throw new Error("Your session expired. Please sign in again.");
+        } else if (res.status === 429) {
+          const retryAfter = res.headers.get("Retry-After");
+          throw new Error(
+            retryAfter
+              ? `Too many assistant requests. Please wait ${retryAfter} seconds and try again.`
+              : body.error ||
+                  "Too many assistant requests. Please wait a moment and try again.",
+          );
         } else {
           throw new Error(
             body.error || "Unable to complete request. Please retry.",
@@ -208,22 +218,29 @@ export function AssistantView() {
         liveStoreContext,
       );
 
-      updateMessage(conversationId, targetAssistantMsgId, (msg) => ({
-        ...msg,
-        status: "complete",
-        content: reply.content,
-        sourceMode: reply.sourceMode,
-        errorMessage: undefined,
-        planCard: reply.planCard,
-        actionProposals: safeProposals.length > 0 ? safeProposals : undefined,
-      }));
+      const saved = await updateMessage(
+        conversationId,
+        targetAssistantMsgId,
+        (msg) => ({
+          ...msg,
+          status: "complete",
+          content: reply.content,
+          sourceMode: reply.sourceMode,
+          errorMessage: undefined,
+          planCard: reply.planCard,
+          actionProposals: safeProposals.length > 0 ? safeProposals : undefined,
+        }),
+      );
+      if (!saved) {
+        setRequestError("Unable to save assistant reply. Please retry.");
+      }
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : "Unable to generate a response. Please retry.";
       setRequestError(message);
-      updateMessage(conversationId, targetAssistantMsgId, (msg) => ({
+      await updateMessage(conversationId, targetAssistantMsgId, (msg) => ({
         ...msg,
         status: "error",
         errorMessage: message,
@@ -267,14 +284,28 @@ export function AssistantView() {
           .map((m) => ({ role: m.role, content: m.content })),
         { role: "user", content },
       ];
-      appendMessage(targetConvId, userMsg);
-      appendMessage(targetConvId, placeholderMsg);
+      const appendedUser = await appendMessage(targetConvId, userMsg);
+      if (!appendedUser) {
+        setRequestError("Unable to save your message. Please try again.");
+        setDraft(content);
+        inFlightRef.current = false;
+        setIsSending(false);
+        return;
+      }
+      await appendMessage(targetConvId, placeholderMsg);
     } else {
-      const created = createConversation(userMsg);
+      const created = await createConversation(userMsg);
+      if (!created) {
+        setRequestError("Unable to start conversation. Please try again.");
+        setDraft(content);
+        inFlightRef.current = false;
+        setIsSending(false);
+        return;
+      }
       targetConvId = created.id;
       setSelectedId(targetConvId);
       promptHistory = [{ role: "user", content }];
-      appendMessage(targetConvId, placeholderMsg);
+      await appendMessage(targetConvId, placeholderMsg);
     }
 
     await requestReply(targetConvId, placeholderMsg.id, promptHistory);
@@ -300,7 +331,7 @@ export function AssistantView() {
     setRequestError(null);
     setFeedback(null);
 
-    updateMessage(activeConversation.id, targetMsgId, (msg) => ({
+    await updateMessage(activeConversation.id, targetMsgId, (msg) => ({
       ...msg,
       status: "streaming",
       errorMessage: undefined,
@@ -309,7 +340,7 @@ export function AssistantView() {
     await requestReply(activeConversation.id, targetMsgId, priorMessages);
   }
 
-  function handleConfirmAction(
+  async function handleConfirmAction(
     messageId: string,
     proposal: AssistantActionProposal,
   ) {
@@ -326,7 +357,7 @@ export function AssistantView() {
         liveStoreContext,
       );
       if (validationError) {
-        updateActionStatus(
+        await updateActionStatus(
           activeConversation.id,
           messageId,
           proposal.id,
@@ -338,12 +369,12 @@ export function AssistantView() {
       }
 
       if (proposal.kind === "create_session") {
-        const result = createSession(proposal.payload, {
+        const result = await createSession(proposal.payload, {
           validCourseIds,
           validTaskIds,
         });
         if (!result.ok) {
-          updateActionStatus(
+          await updateActionStatus(
             activeConversation.id,
             messageId,
             proposal.id,
@@ -353,7 +384,7 @@ export function AssistantView() {
           setFeedback(`Action failed: ${result.error}`);
           return;
         }
-        updateActionStatus(
+        await updateActionStatus(
           activeConversation.id,
           messageId,
           proposal.id,
@@ -364,7 +395,7 @@ export function AssistantView() {
       }
 
       if (proposal.kind === "create_task") {
-        const created = createTask({
+        const created = await createTask({
           title: proposal.payload.title,
           dueDate: proposal.payload.dueDate,
           priority: proposal.payload.priority,
@@ -372,7 +403,18 @@ export function AssistantView() {
           durationMinutes: proposal.payload.durationMinutes,
           description: proposal.payload.description,
         });
-        updateActionStatus(
+        if (!created) {
+          await updateActionStatus(
+            activeConversation.id,
+            messageId,
+            proposal.id,
+            "failed",
+            "Unable to save task.",
+          );
+          setFeedback("Action failed: Unable to save task.");
+          return;
+        }
+        await updateActionStatus(
           activeConversation.id,
           messageId,
           proposal.id,
@@ -383,14 +425,14 @@ export function AssistantView() {
       }
 
       // reschedule_session
-      const result = rescheduleSession(
+      const result = await rescheduleSession(
         proposal.payload.sessionId,
         proposal.payload.date,
         proposal.payload.startTime,
         proposal.payload.endTime,
       );
       if (!result.ok) {
-        updateActionStatus(
+        await updateActionStatus(
           activeConversation.id,
           messageId,
           proposal.id,
@@ -400,7 +442,7 @@ export function AssistantView() {
         setFeedback(`Action failed: ${result.error}`);
         return;
       }
-      updateActionStatus(
+      await updateActionStatus(
         activeConversation.id,
         messageId,
         proposal.id,
@@ -414,17 +456,18 @@ export function AssistantView() {
     }
   }
 
-  function handleCancelAction(
+  async function handleCancelAction(
     messageId: string,
     proposal: AssistantActionProposal,
   ) {
     if (!activeConversation || proposal.status !== "pending") return;
-    updateActionStatus(
+    const ok = await updateActionStatus(
       activeConversation.id,
       messageId,
       proposal.id,
       "cancelled",
     );
+    if (!ok) return;
     setFeedback("Proposed action cancelled. No records were changed.");
   }
 
@@ -436,12 +479,13 @@ export function AssistantView() {
     setIsMobileHistoryOpen(false);
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!convToDelete) return;
     const deletedId = convToDelete.id;
     const title = convToDelete.title;
-    deleteConversation(deletedId);
+    const ok = await deleteConversation(deletedId);
     setConvToDelete(null);
+    if (!ok) return;
     if (selectedId === deletedId) {
       setSelectedId(null);
     }

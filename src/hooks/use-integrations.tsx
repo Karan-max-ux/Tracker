@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useStorageMode } from "@/hooks/use-storage-mode";
+import { apiFetch, getApiErrorMessage } from "@/lib/api-client";
 import {
   INTEGRATIONS_STORAGE_KEY,
   createDefaultIntegrationPreferences,
@@ -15,11 +23,6 @@ import type {
   IntegrationPreferences,
 } from "@/types/integration";
 
-/**
- * Lightweight, route-scoped hook for non-sensitive integration UI preferences.
- * Avoids adding a global AppShell provider while keeping hydration safety and
- * cross-tab localStorage synchronization via useSyncExternalStore.
- */
 const SERVER_DEFAULT_PREFERENCES: IntegrationPreferences =
   createDefaultIntegrationPreferences();
 
@@ -58,7 +61,6 @@ function getPreferencesSnapshot(): IntegrationPreferences {
   cachedPreferences = result.value;
 
   if (!result.fromStorage && raw !== null) {
-    // Recover safely from malformed or forbidden localStorage data without caching runtime state
     const fresh = normalizeIntegrationPreferences(
       createDefaultIntegrationPreferences(),
     );
@@ -101,17 +103,37 @@ function subscribeNoop() {
   return () => {};
 }
 
+function toStrictIntegrationPayload(next: IntegrationPreferences) {
+  const normalized = normalizeIntegrationPreferences(next);
+  return {
+    version: 1 as const,
+    preferredImportPlatform: normalized.preferredImportPlatform,
+    autoDetectPlatformFromUrl: normalized.autoDetectPlatformFromUrl,
+    showManualFallbackTips: normalized.showManualFallbackTips,
+    dismissedNotices: normalized.dismissedNotices,
+  };
+}
+
 export function useIntegrations() {
-  const preferences = useSyncExternalStore(
+  const mode = useStorageMode();
+  const isDbMode = mode === "database";
+
+  const localPreferences = useSyncExternalStore(
     subscribeToIntegrationPreferences,
-    getPreferencesSnapshot,
+    isDbMode ? getServerPreferencesSnapshot : getPreferencesSnapshot,
     getServerPreferencesSnapshot,
   );
-  const isHydrated = useSyncExternalStore(
+  const localHydrated = useSyncExternalStore(
     subscribeNoop,
     () => true,
     () => false,
   );
+
+  const [dbPreferences, setDbPreferences] = useState<IntegrationPreferences>(
+    SERVER_DEFAULT_PREFERENCES,
+  );
+  const [dbLoading, setDbLoading] = useState(isDbMode);
+  const [dbLoadError, setDbLoadError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
 
   const integrations: readonly IntegrationDefinition[] = useMemo(
@@ -119,68 +141,140 @@ export function useIntegrations() {
     [],
   );
 
-  const persist = useCallback((next: IntegrationPreferences) => {
-    const normalized = normalizeIntegrationPreferences(next);
-    const error = writeToStorage(INTEGRATIONS_STORAGE_KEY, normalized);
-    cachedPreferences = normalized;
-    try {
-      cachedRaw = window.localStorage.getItem(INTEGRATIONS_STORAGE_KEY);
-    } catch {
+  const reload = useCallback(async () => {
+    if (!isDbMode) {
       cachedRaw = undefined;
+      emitChange();
+      return;
     }
-    setStorageError(error);
-    emitChange();
-  }, []);
+    setDbLoading(true);
+    setDbLoadError(null);
+    try {
+      const data = await apiFetch<{
+        ok: true;
+        preferences: IntegrationPreferences;
+      }>("/api/integrations/preferences");
+      setDbPreferences(data.preferences);
+    } catch (error) {
+      setDbLoadError(
+        getApiErrorMessage(error, "Failed to load integration preferences."),
+      );
+    } finally {
+      setDbLoading(false);
+    }
+  }, [isDbMode]);
+
+  useEffect(() => {
+    if (!isDbMode) return;
+    let cancelled = false;
+    void apiFetch<{ ok: true; preferences: IntegrationPreferences }>(
+      "/api/integrations/preferences",
+    )
+      .then((data) => {
+        if (cancelled) return;
+        setDbPreferences(data.preferences);
+        setDbLoadError(null);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setDbLoadError(
+          getApiErrorMessage(error, "Failed to load integration preferences."),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setDbLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDbMode]);
+
+  const preferences = isDbMode ? dbPreferences : localPreferences;
+
+  const persist = useCallback(
+    async (next: IntegrationPreferences): Promise<boolean> => {
+      setStorageError(null);
+      if (!isDbMode) {
+        const normalized = normalizeIntegrationPreferences(next);
+        const error = writeToStorage(INTEGRATIONS_STORAGE_KEY, normalized);
+        cachedPreferences = normalized;
+        try {
+          cachedRaw = window.localStorage.getItem(INTEGRATIONS_STORAGE_KEY);
+        } catch {
+          cachedRaw = undefined;
+        }
+        setStorageError(error);
+        emitChange();
+        return error === null;
+      }
+
+      try {
+        const data = await apiFetch<{
+          ok: true;
+          preferences: IntegrationPreferences;
+        }>("/api/integrations/preferences", {
+          method: "PUT",
+          body: JSON.stringify(toStrictIntegrationPayload(next)),
+        });
+        setDbPreferences(data.preferences);
+        return true;
+      } catch (error) {
+        setStorageError(
+          getApiErrorMessage(error, "Failed to save integration preferences."),
+        );
+        return false;
+      }
+    },
+    [isDbMode],
+  );
 
   const setPreferredImportPlatform = useCallback(
-    (platform: CoursePlatform) => {
-      persist({ ...getPreferencesSnapshot(), preferredImportPlatform: platform });
-    },
-    [persist],
+    (platform: CoursePlatform) =>
+      persist({ ...preferences, preferredImportPlatform: platform }),
+    [persist, preferences],
   );
 
   const setAutoDetectPlatformFromUrl = useCallback(
-    (enabled: boolean) => {
-      persist({ ...getPreferencesSnapshot(), autoDetectPlatformFromUrl: enabled });
-    },
-    [persist],
+    (enabled: boolean) =>
+      persist({ ...preferences, autoDetectPlatformFromUrl: enabled }),
+    [persist, preferences],
   );
 
   const setShowManualFallbackTips = useCallback(
-    (enabled: boolean) => {
-      persist({ ...getPreferencesSnapshot(), showManualFallbackTips: enabled });
-    },
-    [persist],
+    (enabled: boolean) =>
+      persist({ ...preferences, showManualFallbackTips: enabled }),
+    [persist, preferences],
   );
 
   const dismissNotice = useCallback(
-    (noticeId: string) => {
-      const current = getPreferencesSnapshot();
-      if (current.dismissedNotices.includes(noticeId)) return;
-      persist({
-        ...current,
-        dismissedNotices: [...current.dismissedNotices, noticeId],
+    async (noticeId: string) => {
+      if (preferences.dismissedNotices.includes(noticeId)) return true;
+      return persist({
+        ...preferences,
+        dismissedNotices: [...preferences.dismissedNotices, noticeId],
       });
     },
-    [persist],
+    [persist, preferences],
   );
 
-  const restoreNotices = useCallback(() => {
-    const current = getPreferencesSnapshot();
-    if (current.dismissedNotices.length === 0) return;
-    persist({ ...current, dismissedNotices: [] });
-  }, [persist]);
+  const restoreNotices = useCallback(async () => {
+    if (preferences.dismissedNotices.length === 0) return true;
+    return persist({ ...preferences, dismissedNotices: [] });
+  }, [persist, preferences]);
 
-  const resetPreferences = useCallback(() => {
-    persist(createDefaultIntegrationPreferences());
-  }, [persist]);
+  const resetPreferences = useCallback(
+    () => persist(createDefaultIntegrationPreferences()),
+    [persist],
+  );
 
   const clearStorageError = useCallback(() => setStorageError(null), []);
 
   return {
     integrations,
     preferences,
-    isHydrated,
+    isHydrated: isDbMode ? !dbLoading : localHydrated,
+    isLoading: isDbMode ? dbLoading : false,
+    loadError: isDbMode ? dbLoadError : null,
     storageError,
     setPreferredImportPlatform,
     setAutoDetectPlatformFromUrl,
@@ -188,6 +282,7 @@ export function useIntegrations() {
     dismissNotice,
     restoreNotices,
     resetPreferences,
+    reload,
     clearStorageError,
   };
 }

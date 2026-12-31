@@ -33,7 +33,9 @@ import type {
 interface CommitmentDialogProps {
   mode: "create" | "edit";
   commitment?: CommitmentRecord;
-  onSave: (input: CommitmentInput) => CommitmentMutationResult;
+  onSave: (
+    input: CommitmentInput,
+  ) => CommitmentMutationResult | Promise<CommitmentMutationResult>;
   onClose: () => void;
 }
 
@@ -81,10 +83,10 @@ export function CommitmentDialog({
     clearError("weekdays");
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const result = onSave({
+    const result = await onSave({
       title,
       category,
       description: description.trim() || undefined,

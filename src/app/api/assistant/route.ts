@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isOpenAIConfigured, openAIProvider } from "@/lib/ai/openai-provider";
+import {
+  checkRateLimit,
+  createRateLimitErrorResponse,
+  parsePositiveRateLimit,
+} from "@/lib/server/rate-limit";
+import {
+  assertSameOrigin,
+  requireApiSession,
+} from "@/lib/server/request-security";
 
 export const runtime = "nodejs";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
-const RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_RATE_LIMIT_PER_MIN = 20;
 
 const messageSchema = z.object({
@@ -19,29 +27,6 @@ const requestSchema = z.object({
   context: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
-// Simple single-instance sliding-window rate limiter (use Redis/Upstash in multi-instance production)
-const requestBuckets = new Map<string, number[]>();
-
-function isRateLimited(clientKey: string): boolean {
-  const limitRaw = Number(process.env.ASSISTANT_RATE_LIMIT_PER_MIN);
-  const limit =
-    Number.isFinite(limitRaw) && limitRaw > 0
-      ? Math.floor(limitRaw)
-      : DEFAULT_RATE_LIMIT_PER_MIN;
-  const now = Date.now();
-  const windowStart = now - RATE_LIMIT_WINDOW_MS;
-  const existing = (requestBuckets.get(clientKey) ?? []).filter(
-    (timestamp) => timestamp > windowStart,
-  );
-  if (existing.length >= limit) {
-    requestBuckets.set(clientKey, existing);
-    return true;
-  }
-  existing.push(now);
-  requestBuckets.set(clientKey, existing);
-  return false;
-}
-
 export async function GET() {
   const openaiConfigured = isOpenAIConfigured();
   return NextResponse.json({
@@ -51,14 +36,27 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const forwarded = req.headers.get("x-forwarded-for");
-  const clientKey = forwarded?.split(",")[0]?.trim() || "local";
+  const originError = assertSameOrigin(req);
+  if (originError) {
+    return originError;
+  }
 
-  if (isRateLimited(clientKey)) {
-    return NextResponse.json(
-      { ok: false, code: "RATE_LIMITED", error: "Too many requests. Please wait a moment." },
-      { status: 429 },
-    );
+  const sessionCheck = await requireApiSession(req);
+  if (!sessionCheck.ok) {
+    return sessionCheck.response;
+  }
+
+  const limit = parsePositiveRateLimit(
+    process.env.ASSISTANT_RATE_LIMIT_PER_MIN,
+    DEFAULT_RATE_LIMIT_PER_MIN,
+  );
+  const rateLimit = await checkRateLimit({
+    namespace: "assistant",
+    identifier: `user:${sessionCheck.user.id}`,
+    limit,
+  });
+  if (!rateLimit.allowed) {
+    return createRateLimitErrorResponse(rateLimit);
   }
 
   let rawText = "";

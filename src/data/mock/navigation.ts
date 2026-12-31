@@ -30,6 +30,11 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/settings/integrations",
         icon: "plug",
       },
+      {
+        label: "Data Transfer",
+        href: "/settings/data",
+        icon: "database",
+      },
     ],
   },
 ];
@@ -54,4 +59,5 @@ export const ROUTE_META: Record<string, RouteMeta> = {
   "/settings/availability": { title: "Study Availability" },
   "/settings/preferences": { title: "Preferences" },
   "/settings/integrations": { title: "Integrations" },
+  "/settings/data": { title: "Data Transfer" },
 };

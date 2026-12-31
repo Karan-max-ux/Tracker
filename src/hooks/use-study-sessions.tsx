@@ -4,11 +4,18 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
 import { INITIAL_STUDY_SESSIONS } from "@/data/mock/study-sessions";
+import { useStorageMode } from "@/hooks/use-storage-mode";
+import {
+  ApiClientError,
+  apiFetch,
+  getApiErrorMessage,
+} from "@/lib/api-client";
 import { getLocalDateString } from "@/lib/date";
 import { readFromStorage, writeToStorage } from "@/lib/storage";
 import {
@@ -22,6 +29,7 @@ import {
 } from "@/lib/study-session-service";
 import type {
   CreateStudySessionInput,
+  StudySessionFieldErrors,
   StudySessionMutationResult,
   StudySessionRecord,
   UpdateStudySessionInput,
@@ -36,35 +44,39 @@ interface StudySessionsContextValue {
   sessions: StudySessionRecord[];
   todayDate: string;
   isHydrated: boolean;
+  isLoading: boolean;
+  loadError: string | null;
   storageError: string | null;
   getSession: (id: string) => StudySessionRecord | undefined;
   createSession: (
     input: CreateStudySessionInput,
     options?: AssociationValidationContext,
-  ) => StudySessionMutationResult;
+  ) => Promise<StudySessionMutationResult>;
   updateSession: (
     id: string,
     patch: UpdateStudySessionInput,
     options?: AssociationValidationContext,
-  ) => StudySessionMutationResult;
-  deleteSession: (id: string) => void;
-  completeSession: (id: string) => StudySessionMutationResult;
-  cancelSession: (id: string) => StudySessionMutationResult;
-  reopenSession: (id: string) => StudySessionMutationResult;
+  ) => Promise<StudySessionMutationResult>;
+  deleteSession: (id: string) => Promise<boolean>;
+  completeSession: (id: string) => Promise<StudySessionMutationResult>;
+  cancelSession: (id: string) => Promise<StudySessionMutationResult>;
+  reopenSession: (id: string) => Promise<StudySessionMutationResult>;
   rescheduleSession: (
     id: string,
     date: string,
     startTime: string,
     endTime: string,
-  ) => StudySessionMutationResult;
+  ) => Promise<StudySessionMutationResult>;
+  reload: () => Promise<void>;
   clearStorageError: () => void;
 }
 
 const StudySessionsContext = createContext<StudySessionsContextValue | null>(
   null,
 );
+const EMPTY_SESSIONS: StudySessionRecord[] = [];
 
-// Module-level external store for localStorage synchronization
+// Module-level external store used ONLY when STORAGE_MODE=local
 let cachedRaw: string | null | undefined = undefined;
 let cachedSessions: StudySessionRecord[] = sortSessionsChronologically(
   INITIAL_STUDY_SESSIONS,
@@ -188,7 +200,25 @@ function firstErrorMessage(fieldErrors: Record<string, string | undefined>): str
   return first ?? "Please fix the highlighted session fields.";
 }
 
-export function StudySessionsProvider({
+function toSessionMutationError(
+  error: unknown,
+  fallback: string,
+): StudySessionMutationResult {
+  if (error instanceof ApiClientError) {
+    return {
+      ok: false,
+      error: error.message,
+      fieldErrors: (error.fieldErrors ?? {}) as StudySessionFieldErrors,
+    };
+  }
+  return {
+    ok: false,
+    error: getApiErrorMessage(error, fallback),
+    fieldErrors: {},
+  };
+}
+
+function StudySessionsLocalProvider({
   children,
 }: {
   children: React.ReactNode;
@@ -223,7 +253,7 @@ export function StudySessionsProvider({
       }
       setStorageError(error);
       emitChange();
-      return next;
+      return { next, ok: error === null };
     },
     [],
   );
@@ -234,10 +264,10 @@ export function StudySessionsProvider({
   );
 
   const createSession = useCallback(
-    (
+    async (
       input: CreateStudySessionInput,
       options?: AssociationValidationContext,
-    ): StudySessionMutationResult => {
+    ): Promise<StudySessionMutationResult> => {
       const current = getSessionsSnapshot();
       const fieldErrors = validateStudySessionInput(
         {
@@ -265,26 +295,24 @@ export function StudySessionsProvider({
       }
 
       const created = createStudySessionRecord(input);
-      commit((prev) => [...prev, created]);
-      return { ok: true, session: created };
+      const { ok } = commit((prev) => [...prev, created]);
+      return ok
+        ? { ok: true, session: created }
+        : { ok: false, error: "Unable to save study session.", fieldErrors: {} };
     },
     [commit],
   );
 
   const updateSession = useCallback(
-    (
+    async (
       id: string,
       patch: UpdateStudySessionInput,
       options?: AssociationValidationContext,
-    ): StudySessionMutationResult => {
+    ): Promise<StudySessionMutationResult> => {
       const current = getSessionsSnapshot();
       const existing = current.find((session) => session.id === id);
       if (!existing) {
-        return {
-          ok: false,
-          error: "Study session not found.",
-          fieldErrors: {},
-        };
+        return { ok: false, error: "Study session not found.", fieldErrors: {} };
       }
 
       const nextTitle = patch.title !== undefined ? patch.title : existing.title;
@@ -333,9 +361,12 @@ export function StudySessionsProvider({
         };
       }
 
-      const updatedList = commit((prev) =>
+      const { next: updatedList, ok } = commit((prev) =>
         updateStudySessionInList(prev, id, patch),
       );
+      if (!ok) {
+        return { ok: false, error: "Unable to save study session.", fieldErrors: {} };
+      }
       const updated = updatedList.find((session) => session.id === id);
       if (!updated) {
         return {
@@ -350,9 +381,8 @@ export function StudySessionsProvider({
   );
 
   const deleteSession = useCallback(
-    (id: string) => {
-      commit((prev) => deleteStudySessionFromList(prev, id));
-    },
+    async (id: string) =>
+      commit((prev) => deleteStudySessionFromList(prev, id)).ok,
     [commit],
   );
 
@@ -360,23 +390,23 @@ export function StudySessionsProvider({
     (id: string) => updateSession(id, { status: "Completed" }),
     [updateSession],
   );
-
   const cancelSession = useCallback(
     (id: string) => updateSession(id, { status: "Cancelled" }),
     [updateSession],
   );
-
   const reopenSession = useCallback(
     (id: string) => updateSession(id, { status: "Scheduled" }),
     [updateSession],
   );
-
   const rescheduleSession = useCallback(
     (id: string, date: string, startTime: string, endTime: string) =>
       updateSession(id, { date, startTime, endTime, status: "Scheduled" }),
     [updateSession],
   );
-
+  const reload = useCallback(async () => {
+    cachedRaw = undefined;
+    emitChange();
+  }, []);
   const clearStorageError = useCallback(() => setStorageError(null), []);
 
   const value = useMemo<StudySessionsContextValue>(
@@ -384,6 +414,8 @@ export function StudySessionsProvider({
       sessions,
       todayDate,
       isHydrated,
+      isLoading: false,
+      loadError: null,
       storageError,
       getSession,
       createSession,
@@ -393,6 +425,7 @@ export function StudySessionsProvider({
       cancelSession,
       reopenSession,
       rescheduleSession,
+      reload,
       clearStorageError,
     }),
     [
@@ -408,6 +441,7 @@ export function StudySessionsProvider({
       cancelSession,
       reopenSession,
       rescheduleSession,
+      reload,
       clearStorageError,
     ],
   );
@@ -416,6 +450,234 @@ export function StudySessionsProvider({
     <StudySessionsContext.Provider value={value}>
       {children}
     </StudySessionsContext.Provider>
+  );
+}
+
+function StudySessionsDatabaseProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [sessions, setSessions] = useState<StudySessionRecord[]>(EMPTY_SESSIONS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
+
+  const todayDate = useSyncExternalStore(
+    subscribeToLocalDate,
+    getLocalDateString,
+    getTodayServerSnapshot,
+  );
+
+  const reload = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const data = await apiFetch<{ ok: true; sessions: StudySessionRecord[] }>(
+        "/api/study-sessions",
+      );
+      setSessions(sortSessionsChronologically(data.sessions));
+    } catch (error) {
+      setLoadError(
+        getApiErrorMessage(error, "Failed to load study sessions."),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiFetch<{ ok: true; sessions: StudySessionRecord[] }>(
+      "/api/study-sessions",
+    )
+      .then((data) => {
+        if (cancelled) return;
+        setSessions(sortSessionsChronologically(data.sessions));
+        setLoadError(null);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setLoadError(
+          getApiErrorMessage(error, "Failed to load study sessions."),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const getSession = useCallback(
+    (id: string) => sessions.find((session) => session.id === id),
+    [sessions],
+  );
+
+  const createSession = useCallback(
+    async (
+      input: CreateStudySessionInput,
+    ): Promise<StudySessionMutationResult> => {
+      setStorageError(null);
+      try {
+        const data = await apiFetch<{ ok: true; session: StudySessionRecord }>(
+          "/api/study-sessions",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              title: input.title,
+              ...(input.description !== undefined
+                ? { description: input.description }
+                : {}),
+              ...(input.courseId ? { courseId: input.courseId } : {}),
+              ...(input.taskId ? { taskId: input.taskId } : {}),
+              date: input.date,
+              startTime: input.startTime,
+              endTime: input.endTime,
+              ...(input.status !== undefined ? { status: input.status } : {}),
+            }),
+          },
+        );
+        setSessions((prev) =>
+          sortSessionsChronologically([...prev, data.session]),
+        );
+        return { ok: true, session: data.session };
+      } catch (error) {
+        const result = toSessionMutationError(
+          error,
+          "Failed to create study session.",
+        );
+        if (!result.ok) setStorageError(result.error);
+        return result;
+      }
+    },
+    [],
+  );
+
+  const updateSession = useCallback(
+    async (
+      id: string,
+      patch: UpdateStudySessionInput,
+    ): Promise<StudySessionMutationResult> => {
+      setStorageError(null);
+      try {
+        const data = await apiFetch<{ ok: true; session: StudySessionRecord }>(
+          `/api/study-sessions/${encodeURIComponent(id)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(patch),
+          },
+        );
+        setSessions((prev) =>
+          sortSessionsChronologically(
+            prev.map((s) => (s.id === id ? data.session : s)),
+          ),
+        );
+        return { ok: true, session: data.session };
+      } catch (error) {
+        const result = toSessionMutationError(
+          error,
+          "Failed to update study session.",
+        );
+        if (!result.ok) setStorageError(result.error);
+        return result;
+      }
+    },
+    [],
+  );
+
+  const deleteSession = useCallback(async (id: string): Promise<boolean> => {
+    setStorageError(null);
+    try {
+      await apiFetch<{ ok: true }>(
+        `/api/study-sessions/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+      );
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      return true;
+    } catch (error) {
+      setStorageError(
+        getApiErrorMessage(error, "Failed to delete study session."),
+      );
+      return false;
+    }
+  }, []);
+
+  const completeSession = useCallback(
+    (id: string) => updateSession(id, { status: "Completed" }),
+    [updateSession],
+  );
+  const cancelSession = useCallback(
+    (id: string) => updateSession(id, { status: "Cancelled" }),
+    [updateSession],
+  );
+  const reopenSession = useCallback(
+    (id: string) => updateSession(id, { status: "Scheduled" }),
+    [updateSession],
+  );
+  const rescheduleSession = useCallback(
+    (id: string, date: string, startTime: string, endTime: string) =>
+      updateSession(id, { date, startTime, endTime, status: "Scheduled" }),
+    [updateSession],
+  );
+  const clearStorageError = useCallback(() => setStorageError(null), []);
+
+  const value = useMemo<StudySessionsContextValue>(
+    () => ({
+      sessions,
+      todayDate,
+      isHydrated: !isLoading,
+      isLoading,
+      loadError,
+      storageError,
+      getSession,
+      createSession,
+      updateSession,
+      deleteSession,
+      completeSession,
+      cancelSession,
+      reopenSession,
+      rescheduleSession,
+      reload,
+      clearStorageError,
+    }),
+    [
+      sessions,
+      todayDate,
+      isLoading,
+      loadError,
+      storageError,
+      getSession,
+      createSession,
+      updateSession,
+      deleteSession,
+      completeSession,
+      cancelSession,
+      reopenSession,
+      rescheduleSession,
+      reload,
+      clearStorageError,
+    ],
+  );
+
+  return (
+    <StudySessionsContext.Provider value={value}>
+      {children}
+    </StudySessionsContext.Provider>
+  );
+}
+
+export function StudySessionsProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const mode = useStorageMode();
+  return mode === "database" ? (
+    <StudySessionsDatabaseProvider>{children}</StudySessionsDatabaseProvider>
+  ) : (
+    <StudySessionsLocalProvider>{children}</StudySessionsLocalProvider>
   );
 }
 

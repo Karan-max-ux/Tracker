@@ -27,11 +27,13 @@ interface SessionDialogProps {
   defaultEndTime?: string;
   courses: CourseRecord[];
   tasks: TaskRecord[];
-  onCreate?: (input: CreateStudySessionInput) => StudySessionMutationResult;
+  onCreate?: (
+    input: CreateStudySessionInput,
+  ) => StudySessionMutationResult | Promise<StudySessionMutationResult>;
   onUpdate?: (
     sessionId: string,
     patch: UpdateStudySessionInput,
-  ) => StudySessionMutationResult;
+  ) => StudySessionMutationResult | Promise<StudySessionMutationResult>;
   onClose: () => void;
 }
 
@@ -78,12 +80,12 @@ export function SessionDialog({
     });
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     let result: StudySessionMutationResult | undefined;
     if (mode === "edit" && session && onUpdate) {
-      result = onUpdate(session.id, {
+      result = await onUpdate(session.id, {
         title,
         description: description.trim() ? description : null,
         date,
@@ -94,7 +96,7 @@ export function SessionDialog({
         taskId: taskId === "" ? null : taskId,
       });
     } else if (onCreate) {
-      result = onCreate({
+      result = await onCreate({
         title,
         description: description.trim() || undefined,
         date,

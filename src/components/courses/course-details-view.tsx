@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,7 +17,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
+import {
+  StoreErrorBanner,
+  StoreLoadingState,
+} from "@/components/ui/store-status-notice";
 import { useCourses } from "@/hooks/use-courses";
+import { useStorageMode } from "@/hooks/use-storage-mode";
 import { usePreferences } from "@/hooks/use-preferences";
 import { useTasks } from "@/hooks/use-tasks";
 import {
@@ -45,10 +50,17 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
   const router = useRouter();
   const { preferences } = usePreferences();
   const { todayDate } = useTasks();
+  const storageMode = useStorageMode();
   const {
     courses,
     getCourse,
+    fetchCourse,
     isHydrated,
+    isLoading,
+    loadError,
+    storageError,
+    reload,
+    clearStorageError,
     updateCourse,
     deleteCourse,
     addModule,
@@ -60,15 +72,36 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [lookupResolvedFor, setLookupResolvedFor] = useState<string | null>(
+    null,
+  );
 
   const course = getCourse(courseId);
 
-  if (!isHydrated && !course) {
+  // Support old course links (/courses/<slug> or /courses/<clientId>) in DB mode
+  useEffect(() => {
+    if (storageMode !== "database" || isLoading || course) return;
+    if (lookupResolvedFor === courseId) return;
+    let cancelled = false;
+    void fetchCourse(courseId).finally(() => {
+      if (!cancelled) setLookupResolvedFor(courseId);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [storageMode, isLoading, course, courseId, lookupResolvedFor, fetchCourse]);
+
+  if (loadError && !course) {
     return (
-      <Card className="p-10 items-center text-center gap-2">
-        <p className="text-body-md text-text-secondary">Loading course...</p>
-      </Card>
+      <StoreErrorBanner message={loadError} onRetry={() => void reload()} />
     );
+  }
+
+  const isResolvingLink =
+    storageMode === "database" && !course && lookupResolvedFor !== courseId;
+
+  if ((!isHydrated || isResolvingLink) && !course) {
+    return <StoreLoadingState label="Loading course..." />;
   }
 
   if (!course) {
@@ -122,20 +155,31 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
     : null;
   const recommendedDailyLabel = computeRecommendedDailyStudy(course, todayDate);
 
-  function handleSaveEdit(patch: UpdateCourseInput) {
-    updateCourse(courseId, patch);
+  async function handleSaveEdit(patch: UpdateCourseInput) {
+    const ok = await updateCourse(course!.id, patch);
+    if (!ok) {
+      setSaveMessage(null);
+      return;
+    }
     setEditOpen(false);
     setSaveMessage("Course details updated.");
   }
 
-  function handleConfirmDelete() {
-    deleteCourse(courseId);
+  async function handleConfirmDelete() {
+    const ok = await deleteCourse(course!.id);
+    if (!ok) return;
     setConfirmDeleteOpen(false);
     router.push("/courses");
   }
 
   return (
     <>
+      {storageError && (
+        <StoreErrorBanner
+          message={storageError}
+          onRetry={() => clearStorageError()}
+        />
+      )}
       {saveMessage && (
         <div
           role="status"
@@ -286,15 +330,15 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
           <CourseModuleList
             modules={course.modules}
             onToggleLesson={(moduleId, lessonId) =>
-              toggleLesson(course.id, moduleId, lessonId)
+              void toggleLesson(course.id, moduleId, lessonId)
             }
-            onAddModule={(title) => addModule(course.id, title)}
-            onDeleteModule={(moduleId) => deleteModule(course.id, moduleId)}
+            onAddModule={(title) => void addModule(course.id, title)}
+            onDeleteModule={(moduleId) => void deleteModule(course.id, moduleId)}
             onAddLesson={(moduleId, input) =>
-              addLesson(course.id, moduleId, input)
+              void addLesson(course.id, moduleId, input)
             }
             onDeleteLesson={(moduleId, lessonId) =>
-              deleteLesson(course.id, moduleId, lessonId)
+              void deleteLesson(course.id, moduleId, lessonId)
             }
           />
         </div>
