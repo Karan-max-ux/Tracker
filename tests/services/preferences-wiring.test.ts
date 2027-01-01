@@ -10,6 +10,7 @@ import {
 } from "@/lib/date";
 import {
   createDefaultPreferencesConfig,
+  getDefaultDisplayNameForAccount,
   getInitialsFromName,
   mapDefaultCoursePriority,
 } from "@/lib/preferences-service";
@@ -20,6 +21,31 @@ describe("preferences wiring helpers", () => {
     expect(getInitialsFromName("  Maya  Lin  Smith ")).toBe("ML");
     expect(getInitialsFromName("Karan")).toBe("KA");
     expect(getInitialsFromName("   ")).toBe("CT");
+  });
+
+  it("derives default displayName from account name or email prefix", () => {
+    expect(
+      getDefaultDisplayNameForAccount({
+        name: "  Maya Lin  ",
+        email: "maya@example.com",
+      }),
+    ).toBe("Maya Lin");
+    expect(
+      getDefaultDisplayNameForAccount({
+        name: "   ",
+        email: "study.hero@example.com",
+      }),
+    ).toBe("study.hero");
+    expect(
+      getDefaultDisplayNameForAccount({
+        name: "",
+        email: "   ",
+      }),
+    ).toBe("CourseTrack User");
+    expect(getDefaultDisplayNameForAccount()).toBe("CourseTrack User");
+    expect(createDefaultPreferencesConfig("Maya Lin").displayName).toBe(
+      "Maya Lin",
+    );
   });
 
   it("maps defaultCoursePriority to Course PriorityLevel", () => {

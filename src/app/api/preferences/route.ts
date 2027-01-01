@@ -22,7 +22,10 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
 
   try {
-    const result = await getPreferencesForUser(getPrisma(), auth.user.id);
+    const result = await getPreferencesForUser(getPrisma(), auth.user.id, {
+      name: auth.user.name,
+      email: auth.user.email,
+    });
     return apiJson({
       ok: true,
       preferences: result.preferences,

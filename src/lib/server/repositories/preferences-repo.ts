@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { WEEKDAY_ORDER } from "@/lib/availability-service";
 import {
   createDefaultPreferencesConfig,
+  getDefaultDisplayNameForAccount,
   validatePreferencesConfig,
 } from "@/lib/preferences-service";
 import { ApiServiceError } from "@/lib/server/api-utils";
@@ -75,11 +76,21 @@ function mapDbPreferenceToConfig(row: PreferenceRow): PreferencesConfig {
 export async function getPreferencesForUser(
   prisma: PrismaClient,
   userId: string,
+  account?: { name?: string | null; email?: string | null },
 ): Promise<{ preferences: PreferencesConfig; isDefault: boolean }> {
   const row = await prisma.userPreference.findUnique({ where: { userId } });
   if (!row) {
+    const resolvedAccount =
+      account ??
+      (await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true },
+      })) ??
+      undefined;
     return {
-      preferences: createDefaultPreferencesConfig(),
+      preferences: createDefaultPreferencesConfig(
+        getDefaultDisplayNameForAccount(resolvedAccount),
+      ),
       isDefault: true,
     };
   }

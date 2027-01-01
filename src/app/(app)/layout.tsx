@@ -3,6 +3,7 @@ import { DatabaseUnavailableView } from "@/components/auth/database-unavailable"
 import { AppShell } from "@/components/layout/app-shell";
 import { getServerSessionState } from "@/lib/auth/session";
 import { getStorageMode } from "@/lib/env";
+import { getDefaultDisplayNameForAccount } from "@/lib/preferences-service";
 
 export const dynamic = "force-dynamic";
 
@@ -22,5 +23,14 @@ export default async function AppLayout({
     redirect("/login");
   }
 
-  return <AppShell storageMode={storageMode}>{children}</AppShell>;
+  const defaultDisplayName = getDefaultDisplayNameForAccount(sessionState.user);
+
+  return (
+    <AppShell
+      storageMode={storageMode}
+      defaultDisplayName={defaultDisplayName}
+    >
+      {children}
+    </AppShell>
+  );
 }

@@ -159,8 +159,10 @@ function toStrictPreferencesPayload(config: PreferencesConfig) {
 
 function PreferencesLocalProvider({
   children,
+  defaultDisplayName,
 }: {
   children: React.ReactNode;
+  defaultDisplayName?: string;
 }) {
   const preferences = useSyncExternalStore(
     subscribeToPreferences,
@@ -213,10 +215,11 @@ function PreferencesLocalProvider({
     [commit],
   );
 
-  const resetPreferences = useCallback(
-    async () => commit(createDefaultPreferencesConfig()),
-    [commit],
-  );
+  const resetPreferences = useCallback(async () => {
+    const preservedName =
+      preferences.displayName.trim() || defaultDisplayName;
+    return commit(createDefaultPreferencesConfig(preservedName));
+  }, [commit, preferences.displayName, defaultDisplayName]);
 
   const reload = useCallback(async () => {
     cachedRaw = undefined;
@@ -257,11 +260,13 @@ function PreferencesLocalProvider({
 
 function PreferencesDatabaseProvider({
   children,
+  defaultDisplayName,
 }: {
   children: React.ReactNode;
+  defaultDisplayName: string;
 }) {
-  const [preferences, setPreferences] = useState<PreferencesConfig>(
-    SERVER_DEFAULT_PREFERENCES,
+  const [preferences, setPreferences] = useState<PreferencesConfig>(() =>
+    createDefaultPreferencesConfig(defaultDisplayName),
   );
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -338,9 +343,13 @@ function PreferencesDatabaseProvider({
   );
 
   const resetPreferences = useCallback(async (): Promise<boolean> => {
-    const result = await savePreferences(createDefaultPreferencesConfig());
+    const preservedName =
+      preferences.displayName.trim() || defaultDisplayName;
+    const result = await savePreferences(
+      createDefaultPreferencesConfig(preservedName),
+    );
     return result.ok;
-  }, [savePreferences]);
+  }, [savePreferences, preferences.displayName, defaultDisplayName]);
 
   const clearStorageError = useCallback(() => setStorageError(null), []);
 
@@ -377,14 +386,22 @@ function PreferencesDatabaseProvider({
 
 export function PreferencesProvider({
   children,
+  defaultDisplayName,
 }: {
   children: React.ReactNode;
+  defaultDisplayName?: string;
 }) {
   const mode = useStorageMode();
   return mode === "database" ? (
-    <PreferencesDatabaseProvider>{children}</PreferencesDatabaseProvider>
+    <PreferencesDatabaseProvider
+      defaultDisplayName={defaultDisplayName?.trim() || "CourseTrack User"}
+    >
+      {children}
+    </PreferencesDatabaseProvider>
   ) : (
-    <PreferencesLocalProvider>{children}</PreferencesLocalProvider>
+    <PreferencesLocalProvider defaultDisplayName={defaultDisplayName}>
+      {children}
+    </PreferencesLocalProvider>
   );
 }
 
