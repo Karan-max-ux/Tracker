@@ -25,6 +25,14 @@ const serverEnvSchema = z.object({
   BETTER_AUTH_SECRET: z.string().trim().min(32).optional(),
   BETTER_AUTH_URL: z.string().trim().url().optional(),
   ALLOW_PUBLIC_SIGNUP: z.boolean().default(false),
+  ALLOW_GOOGLE_SIGNUP: z.boolean().default(false),
+  MAX_USERS: z.coerce.number().int().positive().optional(),
+  MAX_COURSES_PER_USER: z.coerce.number().int().positive().optional(),
+  MAX_TASKS_PER_USER: z.coerce.number().int().positive().optional(),
+  MAX_STUDY_SESSIONS_PER_USER: z.coerce.number().int().positive().optional(),
+  MAX_COMMITMENTS_PER_USER: z.coerce.number().int().positive().optional(),
+  IMPORT_MAX_BYTES: z.coerce.number().int().positive().optional(),
+  YOUTUBE_DAILY_IMPORT_LIMIT: z.coerce.number().int().positive().optional(),
   UPSTASH_REDIS_REST_URL: z.string().trim().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().trim().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
@@ -66,6 +74,20 @@ export function getServerEnv(): ServerEnv {
     BETTER_AUTH_SECRET: emptyToUndefined(process.env.BETTER_AUTH_SECRET),
     BETTER_AUTH_URL: emptyToUndefined(process.env.BETTER_AUTH_URL),
     ALLOW_PUBLIC_SIGNUP: parseBooleanFlag(process.env.ALLOW_PUBLIC_SIGNUP),
+    ALLOW_GOOGLE_SIGNUP: parseBooleanFlag(process.env.ALLOW_GOOGLE_SIGNUP),
+    MAX_USERS: emptyToUndefined(process.env.MAX_USERS),
+    MAX_COURSES_PER_USER: emptyToUndefined(process.env.MAX_COURSES_PER_USER),
+    MAX_TASKS_PER_USER: emptyToUndefined(process.env.MAX_TASKS_PER_USER),
+    MAX_STUDY_SESSIONS_PER_USER: emptyToUndefined(
+      process.env.MAX_STUDY_SESSIONS_PER_USER,
+    ),
+    MAX_COMMITMENTS_PER_USER: emptyToUndefined(
+      process.env.MAX_COMMITMENTS_PER_USER,
+    ),
+    IMPORT_MAX_BYTES: emptyToUndefined(process.env.IMPORT_MAX_BYTES),
+    YOUTUBE_DAILY_IMPORT_LIMIT: emptyToUndefined(
+      process.env.YOUTUBE_DAILY_IMPORT_LIMIT,
+    ),
     UPSTASH_REDIS_REST_URL: emptyToUndefined(process.env.UPSTASH_REDIS_REST_URL),
     UPSTASH_REDIS_REST_TOKEN: emptyToUndefined(
       process.env.UPSTASH_REDIS_REST_TOKEN,
@@ -87,8 +109,21 @@ export function getServerEnv(): ServerEnv {
   });
 }
 
-export function isPublicSignupEnabled(): boolean {
-  return parseBooleanFlag(process.env.ALLOW_PUBLIC_SIGNUP);
+export function isPublicSignupEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return parseBooleanFlag(env.ALLOW_PUBLIC_SIGNUP);
+}
+
+/**
+ * Allows brand-new users to register through Google OAuth ONLY while keeping
+ * email/password signup disabled (unless ALLOW_PUBLIC_SIGNUP is also true).
+ * Defaults to false.
+ */
+export function isGoogleSignupEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return parseBooleanFlag(env.ALLOW_GOOGLE_SIGNUP);
 }
 
 export function getAuthBaseUrl(): string {
@@ -274,7 +309,13 @@ export function validateProductionEnv(
 
   if (parseBooleanFlag(env.ALLOW_PUBLIC_SIGNUP)) {
     warnings.push(
-      "ALLOW_PUBLIC_SIGNUP is enabled (true). Keep it false unless you intentionally want public registration.",
+      "ALLOW_PUBLIC_SIGNUP is enabled (true). Keep it false unless you intentionally want email/password registration.",
+    );
+  }
+
+  if (parseBooleanFlag(env.ALLOW_GOOGLE_SIGNUP) && (!googleClientId || !googleClientSecret)) {
+    errors.push(
+      "ALLOW_GOOGLE_SIGNUP is enabled (true), but GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are missing.",
     );
   }
 

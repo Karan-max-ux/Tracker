@@ -1,5 +1,5 @@
 import "server-only";
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { nextCookies } from "better-auth/next-js";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -7,9 +7,11 @@ import {
   getAuthBaseUrl,
   getAuthSecret,
   getGoogleOAuthConfig,
+  isGoogleSignupEnabled,
   isPublicSignupEnabled,
 } from "@/lib/env";
 import { getPrisma } from "@/lib/server/db";
+import { getAccountLimits } from "@/lib/server/limits";
 
 export const DEFAULT_SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 7; // 7 days
 export const DEFAULT_SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24; // 1 day
@@ -23,6 +25,8 @@ export interface CreateCourseTrackAuthOptions {
   secret?: string;
   baseURL?: string;
   disableSignUp?: boolean;
+  allowGoogleSignUp?: boolean;
+  maxUsers?: number;
   sessionExpiresIn?: number;
   includeNextCookies?: boolean;
   google?: GoogleProviderCredentials | null;
@@ -30,15 +34,19 @@ export interface CreateCourseTrackAuthOptions {
 
 /**
  * Creates a Better Auth instance bound to the given PrismaClient.
- * Parameterized so integration tests can verify disableSignUp, expiry,
- * sign-out, invalid credentials, and Google OAuth linking against coursetrack_test.
+ * Parameterized so integration tests can verify disableSignUp, Google-only
+ * signup, MAX_USERS enforcement, expiry, sign-out, invalid credentials, and
+ * Google OAuth linking against coursetrack_test.
  */
 export function createCourseTrackAuth(
   prisma: PrismaClient,
   options: CreateCourseTrackAuthOptions = {},
 ) {
   const baseURL = options.baseURL ?? getAuthBaseUrl();
-  const disableSignUp = options.disableSignUp ?? !isPublicSignupEnabled();
+  const disableEmailSignUp = options.disableSignUp ?? !isPublicSignupEnabled();
+  const allowGoogleSignUp = options.allowGoogleSignUp ?? isGoogleSignupEnabled();
+  const disableGoogleSignUp = disableEmailSignUp && !allowGoogleSignUp;
+  const maxUsers = options.maxUsers ?? getAccountLimits().maxUsers;
   const googleCredentials =
     options.google === undefined ? getGoogleOAuthConfig() : options.google;
 
@@ -51,7 +59,8 @@ export function createCourseTrackAuth(
     trustedOrigins: [baseURL],
     emailAndPassword: {
       enabled: true,
-      disableSignUp,
+      // Email/password signup stays off unless ALLOW_PUBLIC_SIGNUP=true.
+      disableSignUp: disableEmailSignUp,
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },
@@ -61,9 +70,10 @@ export function createCourseTrackAuth(
             google: {
               clientId: googleCredentials.clientId,
               clientSecret: googleCredentials.clientSecret,
-              // Never create a new account via Google when public signup is off.
-              disableImplicitSignUp: disableSignUp,
-              disableSignUp,
+              // Allow new accounts through Google only when ALLOW_GOOGLE_SIGNUP=true
+              // (or ALLOW_PUBLIC_SIGNUP=true).
+              disableImplicitSignUp: disableGoogleSignUp,
+              disableSignUp: disableGoogleSignUp,
               // Request only basic profile and email access (no duplicates).
               disableDefaultScope: true,
               scope: ["openid", "email", "profile"],
@@ -72,6 +82,21 @@ export function createCourseTrackAuth(
           },
         }
       : {}),
+    databaseHooks: {
+      user: {
+        create: {
+          before: async () => {
+            const currentUserCount = await prisma.user.count();
+            if (currentUserCount >= maxUsers) {
+              throw new APIError("FORBIDDEN", {
+                code: "user_limit_reached",
+                message: `CourseTrack has reached its maximum capacity of ${maxUsers} user accounts. New signups are currently paused.`,
+              });
+            }
+          },
+        },
+      },
+    },
     account: {
       accountLinking: {
         enabled: true,

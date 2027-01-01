@@ -12,14 +12,18 @@ interface LoginFormProps {
   nextPath: string;
   publicSignupEnabled: boolean;
   googleAuthEnabled?: boolean;
+  googleSignupEnabled?: boolean;
   oauthErrorCode?: string | null;
+  accountDeleted?: boolean;
 }
 
 export function LoginForm({
   nextPath,
   publicSignupEnabled,
   googleAuthEnabled = false,
+  googleSignupEnabled = false,
   oauthErrorCode = null,
+  accountDeleted = false,
 }: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -111,10 +115,19 @@ export function LoginForm({
         <h1 className="text-title-lg text-on-surface">Sign in</h1>
         <p className="text-body-sm text-text-secondary">
           {googleAuthEnabled
-            ? "Sign in with your email and password or connected Google account."
+            ? "Sign in with your email and password or Google account."
             : "Sign in with your CourseTrack email and password."}
         </p>
       </div>
+
+      {accountDeleted && (
+        <div
+          role="status"
+          className="rounded border border-border bg-surface-subtle px-3 py-2.5 text-body-sm text-on-surface"
+        >
+          Your account and all associated data have been permanently deleted.
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1.5">
@@ -213,7 +226,7 @@ export function LoginForm({
         </div>
       )}
 
-      <div className="border-t border-border pt-4 text-body-sm text-text-secondary">
+      <div className="border-t border-border pt-4 flex flex-col gap-3 text-body-sm text-text-secondary">
         {publicSignupEnabled ? (
           <span>
             Need an account?{" "}
@@ -224,15 +237,35 @@ export function LoginForm({
               Create account
             </Link>
           </span>
+        ) : googleSignupEnabled && googleAuthEnabled ? (
+          <span>
+            New to CourseTrack? Use{" "}
+            <strong className="font-medium text-on-surface">
+              Continue with Google
+            </strong>{" "}
+            above to create an account. Email and password signup is disabled.
+          </span>
         ) : (
           <span>
-            Public signup is disabled. Create an account locally with{" "}
-            <code className="font-mono text-label-sm bg-surface-subtle px-1.5 py-0.5 rounded border border-border text-on-surface">
-              npm run user:create
-            </code>
-            .
+            Public signup is currently disabled. Contact the workspace
+            administrator if you need access.
           </span>
         )}
+        <div className="flex items-center gap-3 text-label-sm text-text-secondary">
+          <Link
+            href="/privacy"
+            className="hover:text-on-surface underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+          >
+            Privacy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link
+            href="/terms"
+            className="hover:text-on-surface underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+          >
+            Terms
+          </Link>
+        </div>
       </div>
     </div>
   );

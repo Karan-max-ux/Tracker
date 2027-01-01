@@ -717,7 +717,7 @@ describe("Phase 7G-1 backup, import, export & isolation", () => {
     expect(await prisma.course.count({ where: { userId: userA.id } })).toBe(1);
   });
 
-  it("accepts a large payload (> 5 MB) within the 16 MB import limit", async () => {
+  it("rejects payloads over the default 4 MB limit and accepts > 5 MB when IMPORT_MAX_BYTES is raised to 16 MB", async () => {
     // Generate ~5.5 MB description content inside valid backup JSON
     const largeDescription = "x".repeat(5_500_000);
     const backup = await buildBackup({
@@ -736,13 +736,31 @@ describe("Phase 7G-1 backup, import, export & isolation", () => {
     const payloadBytes = new TextEncoder().encode(JSON.stringify({ backup, dryRun: true })).length;
     expect(payloadBytes).toBeGreaterThan(5 * 1024 * 1024);
 
-    const previewRes = await importRoute.POST(
-      makeReq("/api/import/local-data", "POST", { backup, dryRun: true }),
-    );
-    expect(previewRes.status).toBe(200);
-    const { preview } = (await previewRes.json()) as { preview: ImportPreviewReport };
-    expect(preview.counts.courses).toBe(1);
-    expect(preview.willCreate.courses).toBe(1);
+    // Default 4 MB limit rejects the payload with HTTP 413
+    const prevLimit = process.env.IMPORT_MAX_BYTES;
+    delete process.env.IMPORT_MAX_BYTES;
+    try {
+      const rejectedRes = await importRoute.POST(
+        makeReq("/api/import/local-data", "POST", { backup, dryRun: true }),
+      );
+      expect(rejectedRes.status).toBe(413);
+      const rejectedBody = (await rejectedRes.json()) as { code: string; error: string };
+      expect(rejectedBody.code).toBe("PAYLOAD_TOO_LARGE");
+      expect(rejectedBody.error).toMatch(/4 MB/i);
+
+      // Raised self-hosted 16 MB limit accepts the payload
+      process.env.IMPORT_MAX_BYTES = String(16 * 1024 * 1024);
+      const previewRes = await importRoute.POST(
+        makeReq("/api/import/local-data", "POST", { backup, dryRun: true }),
+      );
+      expect(previewRes.status).toBe(200);
+      const { preview } = (await previewRes.json()) as { preview: ImportPreviewReport };
+      expect(preview.counts.courses).toBe(1);
+      expect(preview.willCreate.courses).toBe(1);
+    } finally {
+      if (prevLimit === undefined) delete process.env.IMPORT_MAX_BYTES;
+      else process.env.IMPORT_MAX_BYTES = prevLimit;
+    }
   });
 
   it("rolls back the entire transaction when a write fails midway", async () => {

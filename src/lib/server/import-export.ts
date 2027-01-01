@@ -32,6 +32,7 @@ import {
 import { detectCoursePlatformUrl } from "@/lib/integrations/url-detector";
 import { validatePreferencesConfig } from "@/lib/preferences-service";
 import { ApiServiceError } from "@/lib/server/api-utils";
+import { getAccountLimits } from "@/lib/server/limits";
 import type {
   CourseIconName,
   CoursePlatform,
@@ -51,7 +52,7 @@ import type {
 } from "@/types/availability";
 import type { PreferencesConfig } from "@/types/preferences";
 
-export const IMPORT_MAX_BYTES = 16 * 1024 * 1024; // 16 MB (above typical 5-10 MB localStorage)
+export const IMPORT_MAX_BYTES = 4 * 1024 * 1024; // Default 4 MB (fits under Vercel Hobby 4.5 MB limit)
 export const IMPORT_TX_OPTIONS = {
   maxWait: 10_000,
   timeout: 60_000,
@@ -1383,6 +1384,99 @@ export async function commitLocalDataImport(
     const dbCourseByClientId = new Map(
       dbCourses.filter((c) => c.clientId).map((c) => [c.clientId!, c]),
     );
+
+    // Enforce per-user stored-record limits before mutating any rows.
+    const limits = getAccountLimits();
+    const projectedCourses =
+      dbCourses.length +
+      bundle.courses.filter((lc) => {
+        const existing = dbCourseByClientId.get(lc.clientId);
+        return !existing || conflictResolutions[`courses:${lc.clientId}`] === "copy";
+      }).length;
+    if (projectedCourses > limits.maxCoursesPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `This import would exceed the limit of ${limits.maxCoursesPerUser} courses per account (projected: ${projectedCourses}). Nothing was imported.`,
+      );
+    }
+    for (const lc of bundle.courses) {
+      if (lc.modules.length > limits.maxModulesPerCourse) {
+        throw new ApiServiceError(
+          403,
+          "LIMIT_REACHED",
+          `Course "${lc.title}" has ${lc.modules.length} modules, exceeding the limit of ${limits.maxModulesPerCourse} per course. Nothing was imported.`,
+        );
+      }
+      const lessonTotal = lc.modules.reduce((sum, m) => sum + m.lessons.length, 0);
+      if (lessonTotal > limits.maxLessonsPerCourse) {
+        throw new ApiServiceError(
+          403,
+          "LIMIT_REACHED",
+          `Course "${lc.title}" has ${lessonTotal} lessons, exceeding the limit of ${limits.maxLessonsPerCourse} per course. Nothing was imported.`,
+        );
+      }
+    }
+
+    const [existingTaskRows, existingSessionRows, existingCommitmentRows] =
+      await Promise.all([
+        tx.task.findMany({ where: { userId }, select: { clientId: true } }),
+        tx.studySession.findMany({ where: { userId }, select: { clientId: true } }),
+        tx.commitment.findMany({ where: { userId }, select: { clientId: true } }),
+      ]);
+    const taskClientIds = new Set(
+      existingTaskRows.filter((t) => t.clientId).map((t) => t.clientId!),
+    );
+    const projectedTasks =
+      existingTaskRows.length +
+      bundle.tasks.filter(
+        (lt) =>
+          !taskClientIds.has(lt.clientId) ||
+          conflictResolutions[`tasks:${lt.clientId}`] === "copy",
+      ).length;
+    if (projectedTasks > limits.maxTasksPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `This import would exceed the limit of ${limits.maxTasksPerUser} tasks per account (projected: ${projectedTasks}). Nothing was imported.`,
+      );
+    }
+
+    const sessionClientIds = new Set(
+      existingSessionRows.filter((s) => s.clientId).map((s) => s.clientId!),
+    );
+    const projectedSessions =
+      existingSessionRows.length +
+      bundle.sessions.filter(
+        (ls) =>
+          !sessionClientIds.has(ls.clientId) ||
+          conflictResolutions[`studySessions:${ls.clientId}`] === "copy",
+      ).length;
+    if (projectedSessions > limits.maxStudySessionsPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `This import would exceed the limit of ${limits.maxStudySessionsPerUser} study sessions per account (projected: ${projectedSessions}). Nothing was imported.`,
+      );
+    }
+
+    const commitmentClientIds = new Set(
+      existingCommitmentRows.filter((c) => c.clientId).map((c) => c.clientId!),
+    );
+    const projectedCommitments =
+      existingCommitmentRows.length +
+      bundle.commitments.filter(
+        (lc) =>
+          !commitmentClientIds.has(lc.clientId) ||
+          conflictResolutions[`commitments:${lc.clientId}`] === "copy",
+      ).length;
+    if (projectedCommitments > limits.maxCommitmentsPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `This import would exceed the limit of ${limits.maxCommitmentsPerUser} commitments per account (projected: ${projectedCommitments}). Nothing was imported.`,
+      );
+    }
 
     const createCourseTree = async (
       lc: ParsedCourse,

@@ -7,6 +7,7 @@ import {
   validateWeeklyAvailability,
 } from "@/lib/availability-service";
 import { ApiServiceError } from "@/lib/server/api-utils";
+import { getAccountLimits } from "@/lib/server/limits";
 import type {
   AvailabilityConfig,
   CommitmentCategory,
@@ -192,9 +193,17 @@ export async function createCommitmentForUser(
   input: CommitmentInput,
 ): Promise<CommitmentRecord> {
   const created = await prisma.$transaction(async (tx) => {
+    const limits = getAccountLimits();
     const existing = (
       await tx.commitment.findMany({ where: { userId } })
     ).map(mapDbCommitmentToRecord);
+    if (existing.length >= limits.maxCommitmentsPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `You have reached the maximum of ${limits.maxCommitmentsPerUser} commitments per account. Delete a commitment before adding another.`,
+      );
+    }
 
     const fieldErrors = validateCommitmentInput(input, existing);
     if (fieldErrors.conflict) {

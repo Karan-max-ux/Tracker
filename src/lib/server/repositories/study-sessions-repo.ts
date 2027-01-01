@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ApiServiceError } from "@/lib/server/api-utils";
+import { getAccountLimits } from "@/lib/server/limits";
 import { resolveUserCourseRow } from "@/lib/server/repositories/courses-repo";
 import { validateStudySessionInput } from "@/lib/study-session-service";
 import type {
@@ -70,6 +71,16 @@ export async function createStudySessionForUser(
   input: CreateStudySessionInput,
 ): Promise<StudySessionRecord> {
   const created = await prisma.$transaction(async (tx) => {
+    const limits = getAccountLimits();
+    const sessionCount = await tx.studySession.count({ where: { userId } });
+    if (sessionCount >= limits.maxStudySessionsPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `You have reached the maximum of ${limits.maxStudySessionsPerUser} study sessions per account. Delete an older session before scheduling another.`,
+      );
+    }
+
     let resolvedCourseId: string | null = null;
     if (input.courseId) {
       const course = await resolveUserCourseRow(tx, userId, input.courseId);

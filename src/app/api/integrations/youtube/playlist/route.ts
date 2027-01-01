@@ -7,6 +7,7 @@ import {
   isYouTubeApiConfigured,
   validateYouTubePlaylistUrl,
 } from "@/lib/integrations/youtube-api";
+import { getAccountLimits, getUtcDateKey } from "@/lib/server/limits";
 import {
   checkRateLimit,
   createRateLimitErrorResponse,
@@ -22,6 +23,7 @@ export const runtime = "nodejs";
 const MAX_REQUEST_BYTES = 8 * 1024;
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const DEFAULT_RATE_LIMIT_PER_MIN = 15;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 const requestSchema = z.object({
   url: z.string().trim().min(1).max(2048),
@@ -149,6 +151,37 @@ export async function POST(req: Request) {
         retryable: false,
       },
       { status: 503 },
+    );
+  }
+
+  // Enforce app-wide daily YouTube import quota (UTC day) across all users.
+  const dailyLimit = getAccountLimits().youtubeDailyImportLimit;
+  const dailyQuota = await checkRateLimit({
+    namespace: "youtube-import-daily",
+    identifier: `global:${getUtcDateKey()}`,
+    limit: dailyLimit,
+    windowMs: ONE_DAY_MS,
+  });
+  if (!dailyQuota.allowed) {
+    if (dailyQuota.unavailable) {
+      return createRateLimitErrorResponse(dailyQuota);
+    }
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "YOUTUBE_DAILY_LIMIT_REACHED",
+        error: `CourseTrack has reached today's app-wide YouTube import limit (${dailyLimit} imports/day). Please try again after 00:00 UTC or add the course manually.`,
+        retryable: true,
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(dailyQuota.retryAfterSeconds),
+          "X-RateLimit-Limit": String(dailyQuota.limit),
+          "X-RateLimit-Remaining": "0",
+        },
+      },
     );
   }
 
