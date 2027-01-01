@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AlertCircle, CheckCircle2, RotateCcw, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { NOTIFICATION_SETTINGS } from "@/data/mock/settings";
+import { DeleteAccountCard } from "./delete-account-card";
 import { GoogleAccountCard } from "./google-account-card";
 import { usePreferences } from "@/hooks/use-preferences";
 import {
@@ -809,6 +811,23 @@ export function PreferencesView({
         googleConnectedParam={googleConnectedParam}
         oauthErrorCode={oauthErrorCode}
       />
+
+      <DeleteAccountCard />
+
+      <div className="flex flex-wrap items-center gap-4 text-body-sm text-text-secondary pt-1">
+        <Link
+          href="/privacy"
+          className="hover:text-on-surface underline underline-offset-4"
+        >
+          Privacy Policy
+        </Link>
+        <Link
+          href="/terms"
+          className="hover:text-on-surface underline underline-offset-4"
+        >
+          Terms of Service
+        </Link>
+      </div>
 
       <ConfirmDialog
         open={isResetConfirmOpen}

@@ -12,6 +12,7 @@ import {
   findDuplicateOnCourseEdit,
 } from "@/lib/integrations/url-detector";
 import { ApiServiceError } from "@/lib/server/api-utils";
+import { getAccountLimits } from "@/lib/server/limits";
 import type {
   CourseAssignment,
   CourseIconName,
@@ -218,10 +219,18 @@ export async function createCourseForUser(
   const canonicalUrl = detected?.valid ? detected.canonicalUrl : null;
 
   const created = await prisma.$transaction(async (tx) => {
+    const limits = getAccountLimits();
     const existingRows = await tx.course.findMany({
       where: { userId },
       include: COURSE_INCLUDE,
     });
+    if (existingRows.length >= limits.maxCoursesPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `You have reached the maximum of ${limits.maxCoursesPerUser} courses per account. Delete an existing course before adding another.`,
+      );
+    }
     const existingRecords = existingRows.map(mapDbCourseToRecord);
 
     // Block duplicate course URLs on create unless explicitly confirmed.
@@ -280,6 +289,25 @@ export async function createCourseForUser(
             };
           }),
       }));
+
+    if (normalizedModules.length > limits.maxModulesPerCourse) {
+      throw new ApiServiceError(
+        400,
+        "LIMIT_REACHED",
+        `Each course can have at most ${limits.maxModulesPerCourse} modules.`,
+      );
+    }
+    const totalLessonsInCourse = normalizedModules.reduce(
+      (sum, m) => sum + m.lessons.length,
+      0,
+    );
+    if (totalLessonsInCourse > limits.maxLessonsPerCourse) {
+      throw new ApiServiceError(
+        400,
+        "LIMIT_REACHED",
+        `Each course can have at most ${limits.maxLessonsPerCourse} lessons.`,
+      );
+    }
 
     const estimatedMinutes = Math.max(
       0,
@@ -471,9 +499,29 @@ export async function addModuleForUser(
       throw new ApiServiceError(404, "NOT_FOUND", "Course not found.");
     }
 
+    const limits = getAccountLimits();
+    if (course.modules.length >= limits.maxModulesPerCourse) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `This course has reached the maximum of ${limits.maxModulesPerCourse} modules.`,
+      );
+    }
+
     const lessonsToCreate = (input.lessons ?? []).filter(
       (l) => l.title.trim().length > 0,
     );
+    const existingLessonCount = course.modules.reduce(
+      (sum, m) => sum + m.lessons.length,
+      0,
+    );
+    if (existingLessonCount + lessonsToCreate.length > limits.maxLessonsPerCourse) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `Each course can have at most ${limits.maxLessonsPerCourse} lessons.`,
+      );
+    }
 
     await tx.courseModule.create({
       data: {
@@ -570,6 +618,19 @@ export async function addLessonForUser(
     const targetModule = course.modules.find((m) => m.id === moduleId);
     if (!targetModule) {
       throw new ApiServiceError(404, "NOT_FOUND", "Module not found.");
+    }
+
+    const limits = getAccountLimits();
+    const existingLessonCount = course.modules.reduce(
+      (sum, m) => sum + m.lessons.length,
+      0,
+    );
+    if (existingLessonCount >= limits.maxLessonsPerCourse) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `This course has reached the maximum of ${limits.maxLessonsPerCourse} lessons.`,
+      );
     }
 
     const isUnknown = input.durationKnown === false;

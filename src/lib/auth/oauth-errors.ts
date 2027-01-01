@@ -10,7 +10,9 @@ export function getGoogleAuthErrorMessage(errorCode?: string | null): string | n
     case "access_denied":
       return "Google sign-in was cancelled. No changes were made.";
     case "signup_disabled":
-      return "This Google account isn't linked to a CourseTrack account, and public signup is disabled. Sign in with your email and password, then use Connect Google account in Preferences.";
+      return "This Google account isn't linked to a CourseTrack account, and public signup is disabled. If you already have an account, sign in with email and password and connect Google in Preferences.";
+    case "user_limit_reached":
+      return "CourseTrack has reached its maximum number of user accounts right now. New signups are temporarily paused. Existing users can still sign in.";
     case "account_not_linked":
       return "An account with this email already exists, but Google isn't connected yet. Sign in with your email and password, then use Connect Google account in Preferences.";
     case "email_does_not_match":

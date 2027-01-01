@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ApiServiceError } from "@/lib/server/api-utils";
+import { getAccountLimits } from "@/lib/server/limits";
 import { resolveUserCourseRow } from "@/lib/server/repositories/courses-repo";
 import type {
   CreateTaskInput,
@@ -55,6 +56,16 @@ export async function createTaskForUser(
   input: CreateTaskInput,
 ): Promise<TaskRecord> {
   const created = await prisma.$transaction(async (tx) => {
+    const limits = getAccountLimits();
+    const taskCount = await tx.task.count({ where: { userId } });
+    if (taskCount >= limits.maxTasksPerUser) {
+      throw new ApiServiceError(
+        403,
+        "LIMIT_REACHED",
+        `You have reached the maximum of ${limits.maxTasksPerUser} tasks per account. Delete a task before adding another.`,
+      );
+    }
+
     let resolvedCourseId: string | null = null;
     if (input.courseId) {
       const course = await resolveUserCourseRow(tx, userId, input.courseId);

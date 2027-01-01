@@ -8,10 +8,10 @@ import {
 } from "@/lib/server/api-utils";
 import { getPrisma } from "@/lib/server/db";
 import {
-  IMPORT_MAX_BYTES,
   commitLocalDataImport,
   previewLocalDataImport,
 } from "@/lib/server/import-export";
+import { formatLimitMb, getAccountLimits } from "@/lib/server/limits";
 import {
   checkRateLimit,
   createRateLimitErrorResponse,
@@ -85,12 +85,25 @@ export async function POST(req: Request) {
     return createRateLimitErrorResponse(rateLimit);
   }
 
+  const importMaxBytes = getAccountLimits().importMaxBytes;
   const body = await readAndValidateJson(
     req,
     importRequestSchema,
-    IMPORT_MAX_BYTES,
+    importMaxBytes,
   );
-  if (!body.ok) return body.response;
+  if (!body.ok) {
+    if (body.response.status === 413) {
+      return apiJson(
+        {
+          ok: false,
+          code: "PAYLOAD_TOO_LARGE",
+          error: `Import payload exceeds the maximum allowed size (${formatLimitMb(importMaxBytes)}). Nothing was imported.`,
+        },
+        413,
+      );
+    }
+    return body.response;
+  }
 
   const backup = body.data.backup as CourseTrackBackupFile;
 

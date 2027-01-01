@@ -9,9 +9,15 @@ import { Input } from "@/components/ui/input";
 
 interface SignupFormProps {
   publicSignupEnabled: boolean;
+  googleSignupEnabled?: boolean;
+  googleAuthEnabled?: boolean;
 }
 
-export function SignupForm({ publicSignupEnabled }: SignupFormProps) {
+export function SignupForm({
+  publicSignupEnabled,
+  googleSignupEnabled = false,
+  googleAuthEnabled = false,
+}: SignupFormProps) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -31,14 +37,15 @@ export function SignupForm({ publicSignupEnabled }: SignupFormProps) {
               CourseTrack
             </span>
           </div>
-          <h1 className="text-title-lg text-on-surface">Signup disabled</h1>
+          <h1 className="text-title-lg text-on-surface">
+            {googleSignupEnabled && googleAuthEnabled
+              ? "Sign up with Google"
+              : "Signup disabled"}
+          </h1>
           <p className="text-body-sm text-text-secondary leading-relaxed">
-            Public account registration is turned off on this workspace. Create
-            an account from the terminal using{" "}
-            <code className="font-mono text-label-sm bg-surface-subtle px-1.5 py-0.5 rounded border border-border text-on-surface">
-              npm run user:create
-            </code>
-            .
+            {googleSignupEnabled && googleAuthEnabled
+              ? "Email and password signup is disabled. Go back to the sign-in page and choose Continue with Google to create an account."
+              : "Public account registration is currently turned off. Contact the workspace administrator if you need access."}
           </p>
         </div>
 
@@ -48,6 +55,22 @@ export function SignupForm({ publicSignupEnabled }: SignupFormProps) {
         >
           Back to sign in
         </Link>
+
+        <div className="border-t border-border pt-3 flex items-center gap-3 text-label-sm text-text-secondary">
+          <Link
+            href="/privacy"
+            className="hover:text-on-surface underline underline-offset-4"
+          >
+            Privacy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link
+            href="/terms"
+            className="hover:text-on-surface underline underline-offset-4"
+          >
+            Terms
+          </Link>
+        </div>
       </div>
     );
   }

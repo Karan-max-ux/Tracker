@@ -141,7 +141,7 @@ function extractApiError(
   status?: number,
 ): string {
   if (status === 413) {
-    return "This backup exceeds the hosting platform's 4.5 MB request size limit (HTTP 413). Nothing was imported. Run the import from your local computer against the database (16 MB limit) or reduce the backup size.";
+    return "This backup exceeds the import request size limit (HTTP 413; default 4 MB). Nothing was imported. Reduce the backup size or raise IMPORT_MAX_BYTES when self-hosting.";
   }
   if (payload && typeof payload === "object") {
     const obj = payload as { error?: unknown; code?: unknown };
@@ -576,7 +576,7 @@ export function DataTransferView() {
           >
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              Your backup payload is <strong>{formatBytes(snapshotSizeBytes)}</strong>, which approaches or exceeds Vercel&apos;s default 4.5 MB request body limit. On a hosted Vercel deployment, Preview/Import will return HTTP 413 with nothing imported. Download the backup here and run the import locally against your database (16 MB limit) instead.
+              Your backup payload is <strong>{formatBytes(snapshotSizeBytes)}</strong>, which exceeds the default 4 MB import limit (and approaches Vercel&apos;s 4.5 MB request body limit). Reduce the backup size or raise IMPORT_MAX_BYTES on a self-hosted server (up to 16 MB).
             </span>
           </div>
         )}
