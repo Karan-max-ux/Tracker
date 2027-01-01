@@ -280,7 +280,7 @@ describe("Phase 7E Core Domain APIs (coursetrack_test)", () => {
       expect((await r.json()).course.id).toBe(course.id);
     }
 
-    // Complete known lesson -> 100% progress, In Progress (since 2nd lesson incomplete)
+    // Complete known lesson in mixed known+unknown course -> 50% lesson-based progress, In Progress
     const modId = course.modules[0].id;
     const les1Id = course.modules[0].lessons[0].id;
     const les2Id = course.modules[0].lessons[1].id;
@@ -292,7 +292,7 @@ describe("Phase 7E Core Domain APIs (coursetrack_test)", () => {
     );
     expect(toggle1.status).toBe(200);
     const after1 = (await toggle1.json()).course;
-    expect(after1.progress).toBe(100);
+    expect(after1.progress).toBe(50);
     expect(after1.status).toBe("In Progress");
 
     // Pause preserves status on edit

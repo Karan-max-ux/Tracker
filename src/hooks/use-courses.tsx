@@ -22,6 +22,7 @@ import {
   deleteLessonFromModule,
   deleteModuleFromCourse,
   isCourseRecordArray,
+  recalculateCourse,
   toggleLessonInCourse,
   updateCourseInList,
 } from "@/lib/course-service";
@@ -105,7 +106,9 @@ function getCoursesSnapshot(): CourseRecord[] {
     INITIAL_COURSES,
     isCourseRecordArray,
   );
-  cachedCourses = result.value;
+  cachedCourses = result.value.map((course) =>
+    recalculateCourse(course, { preservePaused: true }),
+  );
 
   if (!result.fromStorage) {
     writeToStorage(COURSES_STORAGE_KEY, INITIAL_COURSES);

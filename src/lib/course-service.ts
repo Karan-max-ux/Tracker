@@ -7,6 +7,8 @@ import {
 import type { DateFormatPreference } from "@/types/preferences";
 import type {
   ComputedCourseStats,
+  CourseDurationDetails,
+  CourseDurationState,
   CourseRecord,
   CreateCourseInput,
   CreateLessonInput,
@@ -117,17 +119,143 @@ export function calculateModuleStats(mod: ModuleRecord) {
       0,
     );
 
+  let durationLabel: string;
+  if (unknownDurationCount === totalLessons && totalLessons > 0) {
+    durationLabel = "Duration unknown";
+  } else if (unknownDurationCount > 0) {
+    durationLabel =
+      totalMinutes > 0
+        ? `${formatDurationLabel(totalMinutes)} + unknown`
+        : "Duration unknown";
+  } else {
+    durationLabel = formatDurationLabel(totalMinutes);
+  }
+
   return {
     totalLessons,
     completedLessons,
     unknownDurationCount,
     totalMinutes,
     completedMinutes,
-    durationLabel:
-      unknownDurationCount === totalLessons && totalLessons > 0
-        ? "Duration unknown"
-        : formatDurationLabel(totalMinutes),
+    durationLabel,
   };
+}
+
+function resolveDurationState(
+  itemCount: number,
+  unknownCount: number,
+): CourseDurationState {
+  if (itemCount === 0 || unknownCount === 0) return "known";
+  if (unknownCount >= itemCount) return "all-unknown";
+  return "mixed";
+}
+
+/**
+ * Inspects a course's lessons to determine known vs. unknown duration states
+ * honestly for total, completed, and remaining time. Never invents durations.
+ */
+export function getCourseDurationDetails(
+  courseOrModules: CourseRecord | ModuleRecord[],
+): CourseDurationDetails {
+  const modules = Array.isArray(courseOrModules)
+    ? courseOrModules
+    : courseOrModules.modules;
+  const allLessons = modules.flatMap((mod) => mod.lessons);
+  const totalLessons = allLessons.length;
+  const completedLessonsArr = allLessons.filter((l) => l.completed);
+  const remainingLessonsArr = allLessons.filter((l) => !l.completed);
+
+  const unknownDurationCount = allLessons.filter(
+    (l) => l.durationKnown === false,
+  ).length;
+  const completedUnknownDurationCount = completedLessonsArr.filter(
+    (l) => l.durationKnown === false,
+  ).length;
+  const remainingUnknownDurationCount = remainingLessonsArr.filter(
+    (l) => l.durationKnown === false,
+  ).length;
+
+  const knownTotalLessonsMinutes = allLessons.reduce(
+    (sum, l) => sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+    0,
+  );
+  const totalDuration =
+    totalLessons > 0
+      ? knownTotalLessonsMinutes
+      : Array.isArray(courseOrModules)
+        ? 0
+        : Math.max(0, courseOrModules.totalDuration);
+  const completedDuration =
+    totalLessons > 0
+      ? completedLessonsArr.reduce(
+          (sum, l) =>
+            sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+          0,
+        )
+      : Array.isArray(courseOrModules)
+        ? 0
+        : Math.max(0, courseOrModules.completedDuration);
+  const remainingDuration =
+    totalLessons > 0
+      ? remainingLessonsArr.reduce(
+          (sum, l) =>
+            sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
+          0,
+        )
+      : Math.max(0, totalDuration - completedDuration);
+
+  return {
+    hasLessons: totalLessons > 0,
+    totalLessons,
+    completedLessons: completedLessonsArr.length,
+    remainingLessons: remainingLessonsArr.length,
+    unknownDurationCount,
+    completedUnknownDurationCount,
+    remainingUnknownDurationCount,
+    hasUnknownDuration: unknownDurationCount > 0,
+    allDurationsUnknown: totalLessons > 0 && unknownDurationCount === totalLessons,
+    totalDuration,
+    completedDuration,
+    remainingDuration,
+    totalState: resolveDurationState(totalLessons, unknownDurationCount),
+    completedState: resolveDurationState(
+      completedLessonsArr.length,
+      completedUnknownDurationCount,
+    ),
+    remainingState: resolveDurationState(
+      remainingLessonsArr.length,
+      remainingUnknownDurationCount,
+    ),
+  };
+}
+
+/**
+ * Formats a duration metric honestly without displaying "0.0h" or "0 min" when
+ * durations are unknown. For mixed known + unknown sets, appends "+ unknown".
+ */
+export function formatCourseDurationMetric(
+  minutes: number,
+  state: CourseDurationState,
+  style: "hours-fixed" | "hours-compact" | "label" = "hours-fixed",
+): string {
+  const safeMinutes = Math.max(0, minutes);
+  if (state === "all-unknown") {
+    return "Unknown";
+  }
+  if (state === "mixed" && safeMinutes === 0) {
+    return "Unknown";
+  }
+
+  let formatted: string;
+  if (style === "label") {
+    formatted = formatDurationLabel(safeMinutes);
+  } else if (style === "hours-compact") {
+    formatted = `${minutesToHours(safeMinutes)}h`;
+  } else {
+    formatted = `${minutesToHours(safeMinutes).toFixed(1)}h`;
+  }
+
+  return state === "mixed" ? `${formatted} + unknown` : formatted;
 }
 
 export function calculateCourseStats(
@@ -138,6 +266,7 @@ export function calculateCourseStats(
   const allLessons = modules.flatMap((mod) => mod.lessons);
   const totalLessons = allLessons.length;
   const completedLessons = allLessons.filter((l) => l.completed).length;
+  const hasUnknownDuration = allLessons.some((l) => l.durationKnown === false);
 
   const lessonDurationSum = allLessons.reduce(
     (sum, l) => sum + (l.durationKnown === false ? 0 : Math.max(0, l.duration)),
@@ -153,10 +282,20 @@ export function calculateCourseStats(
     );
   const remainingDuration = Math.max(0, totalDuration - completedDuration);
 
-  const progress =
-    totalDuration > 0
-      ? Math.min(100, Math.round((completedDuration / totalDuration) * 100))
-      : 0;
+  // When any lesson has an unknown duration, calculate progress from completed
+  // lessons / total lessons. Keep duration-based progress when all durations are known.
+  let progress: number;
+  if (hasUnknownDuration) {
+    progress =
+      totalLessons > 0
+        ? Math.min(100, Math.round((completedLessons / totalLessons) * 100))
+        : 0;
+  } else {
+    progress =
+      totalDuration > 0
+        ? Math.min(100, Math.round((completedDuration / totalDuration) * 100))
+        : 0;
+  }
 
   let status: CourseStatus;
   if (totalLessons > 0 && completedLessons === totalLessons) {
@@ -234,40 +373,102 @@ export function getCourseActionLabel(
   return "Open";
 }
 
+function summarizeRemainingState(
+  list: CourseRecord[],
+): { remainingMinutes: number; state: CourseDurationState } {
+  let remainingMinutes = 0;
+  let hasAnyRemainingWithUnknown = false;
+  let hasAnyRemainingWithKnown = false;
+
+  for (const course of list) {
+    const details = getCourseDurationDetails(course);
+    if (course.status === "Completed") continue;
+    remainingMinutes += details.remainingDuration;
+    if (details.remainingState === "all-unknown") {
+      hasAnyRemainingWithUnknown = true;
+    } else if (details.remainingState === "mixed") {
+      hasAnyRemainingWithUnknown = true;
+      if (details.remainingDuration > 0) hasAnyRemainingWithKnown = true;
+    } else if (details.remainingDuration > 0) {
+      hasAnyRemainingWithKnown = true;
+    }
+  }
+
+  let state: CourseDurationState = "known";
+  if (hasAnyRemainingWithUnknown && hasAnyRemainingWithKnown) {
+    state = "mixed";
+  } else if (hasAnyRemainingWithUnknown && !hasAnyRemainingWithKnown) {
+    state = "all-unknown";
+  }
+
+  return { remainingMinutes, state };
+}
+
 export function computeWorkspaceSummary(
   courses: CourseRecord[],
 ): WorkspaceCourseSummary {
-  const totalCourses = courses.length;
-  const active = courses.filter((c) => c.status === "In Progress");
-  const completedCourses = courses.filter(
+  const normalized = courses.map((course) =>
+    recalculateCourse(course, { preservePaused: true }),
+  );
+  const totalCourses = normalized.length;
+  const active = normalized.filter((c) => c.status === "In Progress");
+  const completedCourses = normalized.filter(
     (c) => c.status === "Completed",
   ).length;
 
-  const totalRemainingMinutes = courses.reduce(
-    (sum, c) => sum + Math.max(0, c.totalDuration - c.completedDuration),
-    0,
-  );
-  const activeRemainingMinutes = active.reduce(
-    (sum, c) => sum + Math.max(0, c.totalDuration - c.completedDuration),
-    0,
-  );
+  const totalRem = summarizeRemainingState(normalized);
+  const activeRem = summarizeRemainingState(active);
 
-  const totalMinutes = courses.reduce((sum, c) => sum + c.totalDuration, 0);
-  const completedMinutes = courses.reduce(
+  const anyCourseHasUnknownDuration = normalized.some(
+    (c) => getCourseDurationDetails(c).hasUnknownDuration,
+  );
+  const totalMinutes = normalized.reduce((sum, c) => sum + c.totalDuration, 0);
+  const completedMinutes = normalized.reduce(
     (sum, c) => sum + c.completedDuration,
     0,
   );
-  const overallProgress =
-    totalMinutes > 0
-      ? Math.min(100, Math.round((completedMinutes / totalMinutes) * 100))
-      : 0;
+  const totalLessons = normalized.reduce(
+    (sum, c) => sum + getCourseLessonCounts(c).totalLessons,
+    0,
+  );
+  const completedLessons = normalized.reduce(
+    (sum, c) => sum + getCourseLessonCounts(c).completedLessons,
+    0,
+  );
+
+  // When any course has unknown durations, avoid weighting unknown courses as 0%
+  // in a duration ratio — use completed lessons / total lessons across courses.
+  let overallProgress: number;
+  if (anyCourseHasUnknownDuration) {
+    overallProgress =
+      totalLessons > 0
+        ? Math.min(100, Math.round((completedLessons / totalLessons) * 100))
+        : 0;
+  } else {
+    overallProgress =
+      totalMinutes > 0
+        ? Math.min(100, Math.round((completedMinutes / totalMinutes) * 100))
+        : 0;
+  }
 
   return {
     totalCourses,
     activeCourses: active.length,
     completedCourses,
-    totalRemainingHours: minutesToHours(totalRemainingMinutes),
-    activeRemainingHours: minutesToHours(activeRemainingMinutes),
+    totalRemainingHours: minutesToHours(totalRem.remainingMinutes),
+    activeRemainingHours: minutesToHours(activeRem.remainingMinutes),
+    totalRemainingLabel: formatCourseDurationMetric(
+      totalRem.remainingMinutes,
+      totalRem.state,
+      "hours-compact",
+    ),
+    activeRemainingLabel: formatCourseDurationMetric(
+      activeRem.remainingMinutes,
+      activeRem.state,
+      "hours-compact",
+    ),
+    totalRemainingState: totalRem.state,
+    activeRemainingState: activeRem.state,
     overallProgress,
   };
 }
@@ -310,7 +511,7 @@ export function computeUpcomingCourseDeadlines(
         priority: isUrgent ? "Urgent" : "Medium",
         dueDateLabel: formatDateWithPreference(course.targetDate, dateFormat),
         daysLeft,
-        progress: course.progress,
+        progress: recalculateCourse(course, { preservePaused: true }).progress,
       };
     });
 }
@@ -373,9 +574,7 @@ export function computeDashboardRecommendation(
     return a.targetDate.localeCompare(b.targetDate);
   })[0];
 
-  const remainingHours = minutesToHours(
-    Math.max(0, chosen.totalDuration - chosen.completedDuration),
-  );
+  const chosenDetails = getCourseDurationDetails(chosen);
   const priorityLabel = chosen.isUrgent
     ? "Urgent"
     : `${chosen.priority} priority`;
@@ -384,10 +583,26 @@ export function computeDashboardRecommendation(
       ? `${preferredSessionMinutes} min suggested`
       : "Focused session suggested";
 
+  let remainingPhrase: string;
+  if (chosenDetails.remainingState === "all-unknown") {
+    remainingPhrase = `${chosenDetails.remainingLessons} remaining ${
+      chosenDetails.remainingLessons === 1 ? "lesson" : "lessons"
+    } (duration unknown)`;
+  } else if (chosenDetails.remainingState === "mixed") {
+    const label = formatCourseDurationMetric(
+      chosenDetails.remainingDuration,
+      "mixed",
+      "hours-compact",
+    );
+    remainingPhrase = `${label} remaining`;
+  } else {
+    remainingPhrase = `${minutesToHours(chosenDetails.remainingDuration)}h remaining`;
+  }
+
   return {
     title: `Prioritize ${chosen.shortTitle}`,
     subtitle: `${sessionLabel} · ${priorityLabel}`,
-    message: `${chosen.title} has ${remainingHours}h remaining. Consider completing one focused session today before starting another course.`,
+    message: `${chosen.title} has ${remainingPhrase}. Consider completing one focused session today before starting another course.`,
     ctaLabel: "Open Course",
     ctaHref: `/courses/${chosen.id}`,
   };

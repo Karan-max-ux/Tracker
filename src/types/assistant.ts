@@ -110,6 +110,7 @@ export interface AssistantContextPayload {
     targetDate: string;
     progress: number;
     remainingMinutes: number;
+    remainingDurationState?: "known" | "mixed" | "all-unknown";
     completedLessons: number;
     totalLessons: number;
     nextLessons: string[]; // Capped sample of incomplete lessons

@@ -106,11 +106,35 @@ export interface ComputedCourseStats {
   status: CourseStatus;
 }
 
+export type CourseDurationState = "known" | "mixed" | "all-unknown";
+
+export interface CourseDurationDetails {
+  hasLessons: boolean;
+  totalLessons: number;
+  completedLessons: number;
+  remainingLessons: number;
+  unknownDurationCount: number;
+  completedUnknownDurationCount: number;
+  remainingUnknownDurationCount: number;
+  hasUnknownDuration: boolean;
+  allDurationsUnknown: boolean;
+  totalDuration: number; // known minutes only
+  completedDuration: number; // known minutes only
+  remainingDuration: number; // known minutes only
+  totalState: CourseDurationState;
+  completedState: CourseDurationState;
+  remainingState: CourseDurationState;
+}
+
 export interface WorkspaceCourseSummary {
   totalCourses: number;
   activeCourses: number;
   completedCourses: number;
   totalRemainingHours: number;
   activeRemainingHours: number;
+  totalRemainingLabel: string;
+  activeRemainingLabel: string;
+  totalRemainingState: CourseDurationState;
+  activeRemainingState: CourseDurationState;
   overallProgress: number;
 }

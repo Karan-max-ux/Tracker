@@ -80,6 +80,13 @@ export function mapDbCourseToRecord(row: CourseWithRelations): CourseRecord {
     }),
   }));
 
+  const hasLessons = modules.some((mod) => mod.lessons.length > 0);
+  const liveStats = calculateCourseStats(
+    modules,
+    hasLessons ? 0 : row.totalDuration,
+    row.status as CourseStatus,
+  );
+
   const record: CourseRecord = {
     id: row.id,
     title: row.title,
@@ -90,10 +97,10 @@ export function mapDbCourseToRecord(row: CourseWithRelations): CourseRecord {
     courseUrl: row.courseUrl,
     thumbnail: row.thumbnail,
     instructor: row.instructor,
-    totalDuration: row.totalDuration,
-    completedDuration: row.completedDuration,
-    progress: row.progress,
-    status: row.status as CourseStatus,
+    totalDuration: liveStats.totalDuration,
+    completedDuration: liveStats.completedDuration,
+    progress: liveStats.progress,
+    status: liveStats.status,
     priority: row.priority as PriorityLevel,
     targetDate: row.targetDate,
     createdAt: row.createdAt.toISOString(),
