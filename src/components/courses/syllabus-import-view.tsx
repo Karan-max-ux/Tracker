@@ -42,6 +42,9 @@ export interface SyllabusImportHandoff {
   courseUrl: string;
   platform: CoursePlatform;
   suggestedTitle?: string;
+  rawText?: string;
+  autoParse?: boolean;
+  sourceLabel?: string;
 }
 
 interface EditableLesson {
@@ -151,7 +154,7 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
   // Step 4 — Confirm
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Apply URL-import handoff safely without resetting already-entered fields
+  // Apply URL-import or File-extraction handoff safely without resetting already-entered fields
   if (handoff && handoff.version !== appliedHandoffVersion) {
     setAppliedHandoffVersion(handoff.version);
     setPlatform(handoff.platform);
@@ -162,6 +165,35 @@ export function SyllabusImportView({ handoff }: SyllabusImportViewProps) {
     if (handoff.suggestedTitle && !title.trim()) {
       setTitle(handoff.suggestedTitle);
       setDetailsError((prev) => ({ ...prev, title: undefined }));
+    }
+    if (handoff.rawText !== undefined) {
+      setRawText(handoff.rawText);
+      if (handoff.autoParse) {
+        const result = parseSyllabusText(handoff.rawText);
+        setWarnings(result.warnings);
+        if (!result.ok) {
+          setParseError(result.error ?? "Unable to parse the extracted syllabus.");
+          setHasParsed(false);
+          setModules([]);
+        } else {
+          setParseError(null);
+          setModules(
+            result.modules.map((mod, modIndex) => ({
+              id: mod.id,
+              title: mod.title,
+              open: modIndex < 3,
+              lessons: mod.lessons.map((lesson) => ({
+                id: lesson.id,
+                title: lesson.title,
+                chapter: lesson.chapter,
+                duration: lesson.durationKnown ? String(lesson.duration) : "",
+                type: lesson.type,
+              })),
+            })),
+          );
+          setHasParsed(true);
+        }
+      }
     }
   }
 
