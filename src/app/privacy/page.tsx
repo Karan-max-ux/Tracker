@@ -195,7 +195,7 @@ export default function PrivacyPage() {
           <p className="text-body-md text-text-secondary leading-relaxed">
             For privacy questions or data requests, contact:{" "}
             <strong className="font-medium text-on-surface">
-              [YOUR_CONTACT_EMAIL]
+              venongaming2436@gmail.com
             </strong>
             .
           </p>
