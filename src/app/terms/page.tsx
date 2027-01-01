@@ -146,7 +146,7 @@ export default function TermsPage() {
           <p className="text-body-md text-text-secondary leading-relaxed">
             Questions about these terms can be sent to:{" "}
             <strong className="font-medium text-on-surface">
-              [YOUR_CONTACT_EMAIL]
+              venongaming2436@gmail.com
             </strong>
             .
           </p>
