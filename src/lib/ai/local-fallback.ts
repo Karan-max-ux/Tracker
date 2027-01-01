@@ -15,6 +15,21 @@ function formatHours(minutes: number): string {
   return `${(Math.max(0, minutes) / 60).toFixed(1)}h`;
 }
 
+function formatCourseRemaining(course: {
+  remainingMinutes: number;
+  remainingDurationState?: "known" | "mixed" | "all-unknown";
+}): string {
+  if (course.remainingDurationState === "all-unknown") {
+    return "duration unknown";
+  }
+  if (course.remainingDurationState === "mixed") {
+    return course.remainingMinutes > 0
+      ? `${formatHours(course.remainingMinutes)} + unknown remaining`
+      : "duration unknown";
+  }
+  return `${formatHours(course.remainingMinutes)} remaining`;
+}
+
 function getPreferredDuration(ctx: AssistantContextPayload): number {
   const { minSessionMinutes, preferredSessionMinutes, maxSessionMinutes } =
     ctx.preferences;
@@ -221,7 +236,7 @@ export function generateLocalFallbackReply(
 
     const lines = upcoming.map(
       ({ course, daysLeft }) =>
-        `• ${course.title}: ${course.targetDate} (${daysLeft === 0 ? "due today" : daysLeft === 1 ? "1 day left" : `${daysLeft} days left`}) · ${course.progress}% done · ${formatHours(course.remainingMinutes)} remaining`,
+        `• ${course.title}: ${course.targetDate} (${daysLeft === 0 ? "due today" : daysLeft === 1 ? "1 day left" : `${daysLeft} days left`}) · ${course.progress}% done · ${formatCourseRemaining(course)}`,
     );
     return {
       sourceMode: "local-fallback",
@@ -370,7 +385,7 @@ export function generateLocalFallbackReply(
 
     return {
       sourceMode: "local-fallback",
-      content: `Recommendation: Prioritize ${priorityCourse.title}. It has ${formatHours(priorityCourse.remainingMinutes)} remaining, ${priorityCourse.progress}% completed, and ${deadlineText}.${slot ? ` Next conflict-free ${sessionMinutes}-minute slot: ${slot.date}, ${slot.startTime} – ${slot.endTime}.${fallbackNote}` : " No open conflict-free slot was found in the next 7 days."}`,
+      content: `Recommendation: Prioritize ${priorityCourse.title}. It has ${formatCourseRemaining(priorityCourse)}, ${priorityCourse.progress}% completed, and ${deadlineText}.${slot ? ` Next conflict-free ${sessionMinutes}-minute slot: ${slot.date}, ${slot.startTime} – ${slot.endTime}.${fallbackNote}` : " No open conflict-free slot was found in the next 7 days."}`,
       planCard,
       actionProposals: proposals.length > 0 ? proposals : undefined,
     };

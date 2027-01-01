@@ -5,8 +5,10 @@ import {
 } from "@/lib/availability-service";
 import {
   computeWorkspaceSummary,
+  getCourseDurationDetails,
   getCourseLessonCounts,
   minutesToHours,
+  recalculateCourse,
 } from "@/lib/course-service";
 import {
   addLocalDays,
@@ -84,7 +86,8 @@ function isHistoricalCompletedSession(
 }
 
 function buildCourseCompletions(courses: CourseRecord[]): CourseCompletionItem[] {
-  return [...courses]
+  return courses
+    .map((course) => recalculateCourse(course, { preservePaused: true }))
     .sort((a, b) => {
       const statusDiff =
         COURSE_STATUS_ORDER[a.status] - COURSE_STATUS_ORDER[b.status];
@@ -454,11 +457,13 @@ export function computeAnalyticsSnapshot({
     null;
   if (recentActiveDays.size >= 3 && recentCompletedMinutes > 0) {
     const paceMinutesPerDay = recentCompletedMinutes / 14;
-    const candidateCourses = courses.filter(
-      (course) =>
-        (course.status === "In Progress" || course.status === "Not Started") &&
-        course.totalDuration - course.completedDuration > 0,
-    );
+    const candidateCourses = courses.filter((course) => {
+      if (course.status !== "In Progress" && course.status !== "Not Started") {
+        return false;
+      }
+      const details = getCourseDurationDetails(course);
+      return details.remainingState === "known" && details.remainingDuration > 0;
+    });
 
     if (candidateCourses.length > 0) {
       const projected = candidateCourses

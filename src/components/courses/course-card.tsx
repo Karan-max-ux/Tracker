@@ -12,9 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { usePreferences } from "@/hooks/use-preferences";
 import {
+  formatCourseDurationMetric,
   getCourseActionLabel,
   getCourseBadgeText,
-  minutesToHours,
+  getCourseDurationDetails,
 } from "@/lib/course-service";
 import { formatDateWithPreference } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -47,10 +48,11 @@ export function CourseCard({ course, onRequestDelete }: CourseCardProps) {
   const isNotStarted = course.status === "Not Started";
   const actionLabel = getCourseActionLabel(course);
 
-  const totalHours = minutesToHours(course.totalDuration);
-  const remainingHours = minutesToHours(
-    Math.max(0, course.totalDuration - course.completedDuration),
-  );
+  const details = getCourseDurationDetails(course);
+  const progressMetaLabel =
+    details.totalState === "all-unknown"
+      ? `${details.completedLessons} / ${details.totalLessons} lessons · Duration unknown`
+      : `${formatCourseDurationMetric(details.remainingDuration, details.remainingState, "hours-compact")} left of ${formatCourseDurationMetric(details.totalDuration, details.totalState, "hours-compact")}`;
   const datePrefix = isCompleted ? "Finished" : "Target";
   const formattedDate = formatDateWithPreference(
     course.targetDate,
@@ -110,7 +112,7 @@ export function CourseCard({ course, onRequestDelete }: CourseCardProps) {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between text-label-sm">
             <span className="text-text-secondary tabular-nums">
-              {remainingHours}h left of {totalHours}h
+              {progressMetaLabel}
             </span>
             <span className="text-on-surface tabular-nums font-medium">
               {course.progress}%

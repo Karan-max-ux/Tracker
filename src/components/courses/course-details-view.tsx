@@ -26,11 +26,11 @@ import { useStorageMode } from "@/hooks/use-storage-mode";
 import { usePreferences } from "@/hooks/use-preferences";
 import { useTasks } from "@/hooks/use-tasks";
 import {
-  formatDurationLabel,
+  formatCourseDurationMetric,
   formatShortTargetDate,
   getCourseBadgeText,
+  getCourseDurationDetails,
   getCourseLessonCounts,
-  minutesToHours,
 } from "@/lib/course-service";
 import { formatDateWithPreference } from "@/lib/date";
 import {
@@ -135,16 +135,33 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
   }
 
   const counts = getCourseLessonCounts(course);
+  const durationDetails = getCourseDurationDetails(course);
   const badgeText = getCourseBadgeText(course);
   const isUrgent = badgeText === "Urgent";
   const isNotStarted = course.status === "Not Started";
-  const totalHours = minutesToHours(course.totalDuration);
-  const completedHours = minutesToHours(course.completedDuration);
-  const remainingMinutes = Math.max(
-    0,
-    course.totalDuration - course.completedDuration,
+  const totalDurationText = formatCourseDurationMetric(
+    durationDetails.totalDuration,
+    durationDetails.totalState,
+    "hours-fixed",
   );
-  const remainingHours = minutesToHours(remainingMinutes);
+  const completedDurationText = formatCourseDurationMetric(
+    durationDetails.completedDuration,
+    durationDetails.completedState,
+    "hours-fixed",
+  );
+  const remainingDurationText = formatCourseDurationMetric(
+    durationDetails.remainingDuration,
+    durationDetails.remainingState,
+    "hours-fixed",
+  );
+  const remainingLabelText =
+    durationDetails.remainingState === "all-unknown"
+      ? "Duration unknown"
+      : formatCourseDurationMetric(
+          durationDetails.remainingDuration,
+          durationDetails.remainingState,
+          "label",
+        );
   const formattedTargetDate = formatDateWithPreference(
     course.targetDate,
     preferences.dateFormat,
@@ -284,19 +301,19 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
             Total Duration
           </span>
           <span className="font-headline text-headline-md text-on-surface tabular-nums">
-            {totalHours.toFixed(1)}h
+            {totalDurationText}
           </span>
         </div>
         <div className="bg-surface border border-border rounded-md p-4 flex flex-col gap-1">
           <span className="text-label-sm text-text-secondary">Completed</span>
           <span className="font-headline text-headline-md text-on-surface tabular-nums">
-            {completedHours.toFixed(1)}h
+            {completedDurationText}
           </span>
         </div>
         <div className="bg-surface border border-border rounded-md p-4 flex flex-col gap-1">
           <span className="text-label-sm text-text-secondary">Remaining</span>
           <span className="font-headline text-headline-md text-on-surface tabular-nums">
-            {remainingHours.toFixed(1)}h
+            {remainingDurationText}
           </span>
         </div>
         <div className="col-span-2 md:col-span-1 bg-surface border border-border rounded-md p-4 flex flex-col gap-1">
@@ -316,8 +333,7 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
               <CardTitle>Curriculum Progress</CardTitle>
               <span className="text-label-md text-text-secondary tabular-nums">
                 {counts.completedLessons} / {counts.totalLessons} lessons ·{" "}
-                {counts.remainingLessons} remaining (
-                {formatDurationLabel(remainingMinutes)})
+                {counts.remainingLessons} remaining ({remainingLabelText})
               </span>
             </div>
             <Progress
@@ -359,7 +375,7 @@ export function CourseDetailsView({ courseId }: CourseDetailsViewProps) {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-text-secondary">Remaining workload</span>
                 <span className="text-on-surface font-medium tabular-nums">
-                  {formatDurationLabel(remainingMinutes)}
+                  {remainingLabelText}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">

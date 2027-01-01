@@ -143,7 +143,7 @@ export function DashboardContent() {
       {
         id: "remaining-workload",
         label: "Remaining Workload",
-        value: `${courseSummary.activeRemainingHours}h`,
+        value: courseSummary.activeRemainingLabel,
         description: "Active courses remaining",
         icon: "clock",
       },

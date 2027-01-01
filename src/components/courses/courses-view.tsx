@@ -58,7 +58,7 @@ export function CoursesView() {
       {
         id: "total-remaining",
         label: "Total Remaining",
-        value: `${summary.totalRemainingHours}h`,
+        value: summary.totalRemainingLabel,
       },
     ],
     [summary],

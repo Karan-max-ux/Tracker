@@ -3,8 +3,10 @@ import {
   sortWindowsChronologically,
 } from "@/lib/availability-service";
 import {
+  getCourseDurationDetails,
   getCourseLessonCounts,
   minutesToHours,
+  recalculateCourse,
 } from "@/lib/course-service";
 import { addLocalDays, isValidDateString } from "@/lib/date";
 import { isTaskOverdue, isTaskToday, isTaskUpcoming } from "@/lib/task-service";
@@ -64,13 +66,19 @@ export function buildAssistantContext({
       return a.targetDate.localeCompare(b.targetDate);
     })
     .slice(0, MAX_COURSES)
-    .map((course) => {
+    .map((rawCourse) => {
+      const course = recalculateCourse(rawCourse, { preservePaused: true });
+      const details = getCourseDurationDetails(course);
       const counts = getCourseLessonCounts(course);
       const nextLessons = course.modules
         .flatMap((mod) => mod.lessons)
         .filter((lesson) => !lesson.completed)
         .slice(0, MAX_LESSONS_PER_COURSE)
-        .map((lesson) => `${lesson.title} (${lesson.duration}m)`);
+        .map((lesson) =>
+          lesson.durationKnown === false
+            ? `${lesson.title} (duration unknown)`
+            : `${lesson.title} (${lesson.duration}m)`,
+        );
 
       return {
         id: course.id,
@@ -81,10 +89,8 @@ export function buildAssistantContext({
         priority: course.isUrgent ? "Urgent" : course.priority,
         targetDate: course.targetDate,
         progress: course.progress,
-        remainingMinutes: Math.max(
-          0,
-          course.totalDuration - course.completedDuration,
-        ),
+        remainingMinutes: details.remainingDuration,
+        remainingDurationState: details.remainingState,
         completedLessons: counts.completedLessons,
         totalLessons: counts.totalLessons,
         nextLessons,
