@@ -44,10 +44,33 @@ const NOTIFICATION_IDS: NotificationPreferenceId[] = [
   "weekly-summary",
 ];
 
-export function createDefaultPreferencesConfig(): PreferencesConfig {
+/**
+ * Resolves the default display name for a signed-in account:
+ * trimmed account name -> email prefix before "@" -> neutral fallback.
+ */
+export function getDefaultDisplayNameForAccount(
+  account?: { name?: string | null; email?: string | null },
+  fallback = "CourseTrack User",
+): string {
+  const trimmedName = account?.name?.trim();
+  if (trimmedName) return trimmedName;
+
+  const rawEmail = account?.email?.trim();
+  if (rawEmail) {
+    const atIndex = rawEmail.indexOf("@");
+    const prefix = (atIndex >= 0 ? rawEmail.slice(0, atIndex) : rawEmail).trim();
+    if (prefix) return prefix;
+  }
+
+  return fallback;
+}
+
+export function createDefaultPreferencesConfig(
+  defaultDisplayName?: string,
+): PreferencesConfig {
   return {
     version: 1,
-    displayName: "Alex Rivera",
+    displayName: defaultDisplayName?.trim() || "Alex Rivera",
     timeZone: "Asia/Kolkata",
     dateFormat: "mmm",
     weekStartDay: "mon",

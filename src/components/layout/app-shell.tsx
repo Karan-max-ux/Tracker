@@ -22,6 +22,7 @@ import { Topbar } from "./topbar";
 interface AppShellProps {
   children: React.ReactNode;
   storageMode?: StorageMode;
+  defaultDisplayName?: string;
 }
 
 function AppShellFrame({ children }: { children: React.ReactNode }) {
@@ -71,14 +72,18 @@ function AppShellFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function AppShell({ children, storageMode = "database" }: AppShellProps) {
+export function AppShell({
+  children,
+  storageMode = "database",
+  defaultDisplayName,
+}: AppShellProps) {
   return (
     <StorageModeProvider mode={storageMode}>
       <CoursesProvider>
         <TasksProvider>
           <StudySessionsProvider>
             <AvailabilityProvider>
-              <PreferencesProvider>
+              <PreferencesProvider defaultDisplayName={defaultDisplayName}>
                 <AppShellFrame>{children}</AppShellFrame>
               </PreferencesProvider>
             </AvailabilityProvider>
