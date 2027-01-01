@@ -16,16 +16,12 @@ import {
   Loader2,
   PenLine,
   RefreshCw,
-  Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import {
-  SUPPORTED_UPLOAD_FORMATS,
-} from "@/data/mock/import-course";
 import { useCourses } from "@/hooks/use-courses";
 import { useIntegrations } from "@/hooks/use-integrations";
 import { useYouTubeApiStatus } from "@/hooks/use-youtube-status";
@@ -41,8 +37,12 @@ import type {
   ImportedCourseMetadata,
   UrlDetectionResult,
 } from "@/types/integration";
+import { FileSyllabusUploadView } from "./file-syllabus-upload-view";
 import { ManualCourseForm } from "./manual-course-form";
-import { SyllabusImportView } from "./syllabus-import-view";
+import {
+  SyllabusImportView,
+  type SyllabusImportHandoff,
+} from "./syllabus-import-view";
 import { YouTubePlaylistPreview } from "./youtube-playlist-preview";
 
 type CreationMode = "url" | "upload" | "syllabus" | "manual";
@@ -71,40 +71,6 @@ const CREATION_TABS: Array<{
   { id: "manual", label: "Manual Entry", icon: PenLine },
 ];
 
-function NotImplementedNotice({
-  title,
-  description,
-  onSwitchToManual,
-}: {
-  title: string;
-  description: string;
-  onSwitchToManual: () => void;
-}) {
-  return (
-    <div className="bg-surface border border-border rounded-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div className="flex items-start gap-3">
-        <Info
-          className="w-4 h-4 text-on-surface mt-0.5 shrink-0 stroke-[1.75]"
-          aria-hidden="true"
-        />
-        <div className="flex flex-col gap-0.5">
-          <h4 className="text-label-lg text-on-surface">{title}</h4>
-          <p className="text-body-sm text-text-secondary">{description}</p>
-        </div>
-      </div>
-      <Button
-        type="button"
-        variant="default"
-        size="sm"
-        onClick={onSwitchToManual}
-        className="shrink-0 self-start sm:self-center"
-      >
-        Use Manual Entry
-      </Button>
-    </div>
-  );
-}
-
 interface AddCourseViewProps {
   initialMode?: CreationMode;
   initialPlatform?: CoursePlatform;
@@ -131,11 +97,12 @@ export function AddCourseView({
       ? { version: 1, courseUrl: "", platform: initialPlatform }
       : null,
   );
-  const [syllabusHandoff, setSyllabusHandoff] = useState<ManualHandoff | null>(
-    initialPlatform
-      ? { version: 1, courseUrl: "", platform: initialPlatform }
-      : null,
-  );
+  const [syllabusHandoff, setSyllabusHandoff] =
+    useState<SyllabusImportHandoff | null>(
+      initialPlatform
+        ? { version: 1, courseUrl: "", platform: initialPlatform }
+        : null,
+    );
 
   // YouTube playlist import state
   const [isImporting, setIsImporting] = useState(false);
@@ -900,52 +867,25 @@ export function AddCourseView({
         </section>
       )}
 
-      {/* Mode 2: Upload Course Materials (Planned future service) */}
-      {mode === "upload" && (
-        <section className="flex flex-col gap-6">
-          <div className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5">
-            <div className="flex flex-col gap-1">
-              <h3 className="font-title text-title-md text-on-surface">
-                Upload Course Material
-              </h3>
-              <p className="text-body-sm text-text-secondary">
-                Document parsing for PDF, DOCX, CSV, XLSX, and TXT files is
-                planned for a future backend phase.
-              </p>
-            </div>
-
-            <div className="rounded-md border border-dashed border-border-strong bg-surface-subtle/60 p-8 sm:p-10 flex flex-col items-center text-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-surface border border-border flex items-center justify-center">
-                <Upload
-                  className="w-5 h-5 text-on-surface stroke-[1.75]"
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <p className="text-label-lg text-on-surface">
-                  File upload parsing coming soon
-                </p>
-                <p className="text-body-sm text-text-secondary">
-                  Supported formats planned for backend integration:
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-                {SUPPORTED_UPLOAD_FORMATS.map((fmt) => (
-                  <Badge key={fmt} variant="outline">
-                    {fmt}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <NotImplementedNotice
-            title="Document parsing is not implemented yet"
-            description="Use Manual Entry to create your course and add modules and lessons directly."
-            onSwitchToManual={() => setMode("manual")}
-          />
-        </section>
-      )}
+      {/* Mode 2: Upload File (Browser-only extraction — kept mounted to preserve state) */}
+      <div className={mode === "upload" ? undefined : "hidden"}>
+        <FileSyllabusUploadView
+          onSendToParser={({ text, fileName, suggestedTitle }) => {
+            setSyllabusHandoff((prev) => ({
+              version: (prev?.version ?? 0) + 1,
+              courseUrl: "",
+              platform: "Other",
+              suggestedTitle,
+              rawText: text,
+              autoParse: true,
+              sourceLabel: fileName,
+            }));
+            setMode("syllabus");
+          }}
+          onSwitchToPaste={() => setMode("syllabus")}
+          onSwitchToManual={() => setMode("manual")}
+        />
+      </div>
 
       {/* Mode 3: Paste Syllabus (Deterministic local parser — kept mounted to preserve edits) */}
       <div className={mode === "syllabus" ? undefined : "hidden"}>

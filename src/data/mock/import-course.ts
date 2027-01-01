@@ -7,7 +7,6 @@ export const SUPPORTED_UPLOAD_FORMATS = [
   "PDF",
   "DOCX",
   "CSV",
-  "XLSX",
   "TXT",
 ] as const;
 

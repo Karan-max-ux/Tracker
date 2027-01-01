@@ -12,6 +12,7 @@ A clean, minimal, monochrome study workspace to organize online courses, tasks, 
 - **Courses (`/courses`, `/courses/new`, `/courses/[id]`):** Create, edit, pause, and delete courses across YouTube, Apna College, Udemy, Coursera, and Other platforms. Supports modules, optional chapter groupings, lessons, unknown durations (`Duration unknown`), and duplicate URL warnings.
   - **YouTube playlist import:** Paste a public YouTube playlist URL to preview and import titles, ordering, and durations when `YOUTUBE_API_KEY` is configured on the server (with manual fallback).
   - **Apna College syllabus import:** Paste syllabus text to deterministically parse modules, chapters, and lessons without credentials or scraping.
+  - **Syllabus file extraction (client-side):** Choose a **PDF, DOCX, CSV, or TXT** file under **Add Course → Upload File** (max `5 MB`, max `30` PDF pages). Text is extracted locally in your browser (never uploaded or stored), placed in an editable box, and handed to the same syllabus parser and preview before saving. Spreadsheet `.xlsx` files are not supported — export as `.csv` first.
 - **Tasks (`/tasks`):** Create, filter (`Today`, `Upcoming`, `Overdue`, `Completed`), prioritize, and link tasks to courses using local-timezone calendar dates (`YYYY-MM-DD`).
 - **Calendar & Study Sessions (`/calendar`):** Plan sessions across Day, Week, and Month views with overlap detection and completion status tracking.
 - **Availability & Commitments (`/settings/availability`):** Set weekly study windows and recurring or one-time personal commitments, including overnight schedules (e.g., `23:00–07:00`).
@@ -159,6 +160,7 @@ For deploying to Vercel Hobby, Neon Postgres, and Upstash Redis (including regio
 
 ## Known Limitations
 
+- **Document extraction limits:** Client-side file extraction supports text-based `.pdf` (up to `30` pages), `.docx`, `.csv`, and `.txt` up to `5 MB`. Scanned/image-only PDFs (no OCR), password-protected files, legacy `.doc`, and `.xlsx` spreadsheets are not supported (export spreadsheets as `.csv` first). Multi-column PDF ordering is heuristic, so always review the extracted text before parsing.
 - **AI Assistant Local Mode:** Without `OPENAI_API_KEY`, the assistant uses a deterministic local fallback rather than a live LLM. Workspace context is opt-in per message (default off) and never persisted.
 - **Manual import for Apna College:** Apna College does not provide an official student API, so batches cannot be auto-synced. CourseTrack supports safe URL detection, duplicate checking, and deterministic pasted-syllabus import (with module → chapter → lesson grouping) without credentials or scraping.
 - **Unknown lesson durations:** When a lesson's duration isn't available, it stays `Duration unknown` and is excluded from duration totals instead of being guessed.
